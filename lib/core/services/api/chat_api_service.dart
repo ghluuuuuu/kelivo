@@ -41,6 +41,74 @@ typedef ToolCallHandler =
       String? toolCallId,
     });
 
+/// A single tool call request to be executed.
+class ToolCallRequest {
+  final String id;
+  final String name;
+  final Map<String, dynamic> args;
+  const ToolCallRequest({
+    required this.id,
+    required this.name,
+    required this.args,
+  });
+}
+
+/// A tool call execution result with all metadata needed to build API messages
+/// and [ToolResultInfo].
+class ToolCallExecResult {
+  final String id;
+  final String name;
+  final Map<String, dynamic> args;
+  final String content;
+  const ToolCallExecResult({
+    required this.id,
+    required this.name,
+    required this.args,
+    required this.content,
+  });
+}
+
+/// Execute multiple tool calls in parallel via [Future.wait].
+///
+/// Each call is wrapped in try/catch so one failure doesn't affect others —
+/// a failed tool returns an error JSON string instead of throwing, matching
+/// the existing handler error pattern.
+///
+/// If [onToolCall] is null, returns empty content for each call.
+Future<List<ToolCallExecResult>> executeToolCallsParallel(
+  List<ToolCallRequest> calls,
+  ToolCallHandler? onToolCall,
+) async {
+  if (onToolCall == null) {
+    return [
+      for (final c in calls)
+        ToolCallExecResult(id: c.id, name: c.name, args: c.args, content: ''),
+    ];
+  }
+  final futures = calls.map((c) async {
+    try {
+      final res = await onToolCall(c.name, c.args, toolCallId: c.id);
+      return ToolCallExecResult(
+        id: c.id,
+        name: c.name,
+        args: c.args,
+        content: res,
+      );
+    } catch (e) {
+      return ToolCallExecResult(
+        id: c.id,
+        name: c.name,
+        args: c.args,
+        content: jsonEncode({
+          'error': 'execution_error',
+          'message': e.toString(),
+        }),
+      );
+    }
+  });
+  return Future.wait(futures);
+}
+
 String _effectiveToolCallId(
   dynamic rawId,
   String fallbackPrefix,

@@ -1355,6 +1355,12 @@ abstract class AppLocalizations {
   /// **'MCP'**
   String get assistantEditPageMcpTab;
 
+  /// No description provided for @assistantEditPageSubAgentsTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Sub Agents'**
+  String get assistantEditPageSubAgentsTab;
+
   /// No description provided for @assistantEditPageQuickPhraseTab.
   ///
   /// In en, this message translates to:
@@ -2632,6 +2638,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No running MCP servers'**
   String get assistantEditMcpNoServersMessage;
+
+  /// No description provided for @subAgentsSheetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sub Agents'**
+  String get subAgentsSheetTitle;
+
+  /// No description provided for @subAgentsSheetSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Assistants this agent can delegate tasks to via function calling'**
+  String get subAgentsSheetSubtitle;
+
+  /// No description provided for @subAgentsNoCandidatesMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'No other assistants available'**
+  String get subAgentsNoCandidatesMessage;
+
+  /// No description provided for @subAgentCardShowConversation.
+  ///
+  /// In en, this message translates to:
+  /// **'Show sub-agent conversation'**
+  String get subAgentCardShowConversation;
+
+  /// No description provided for @subAgentCardHideConversation.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide sub-agent conversation'**
+  String get subAgentCardHideConversation;
+
+  /// No description provided for @subAgentCardTaskLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Task'**
+  String get subAgentCardTaskLabel;
+
+  /// No description provided for @subAgentCardResponseLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Response'**
+  String get subAgentCardResponseLabel;
 
   /// No description provided for @assistantEditMcpConnectedTag.
   ///

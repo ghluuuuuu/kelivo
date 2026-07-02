@@ -12,7 +12,10 @@ import '../../../core/providers/tts_provider.dart';
 import '../../../core/services/api/chat_api_service.dart';
 import '../../../core/services/mcp/mcp_tool_service.dart';
 import '../../../core/services/search/search_tool_service.dart';
+import '../../../core/services/sub_agent/sub_agent_context.dart';
+import 'sub_agent_runner.dart';
 import 'ask_user_interaction_service.dart';
+import 'interactive_tool_lock.dart';
 import 'local_tools_service.dart';
 import 'tool_approval_service.dart';
 
@@ -27,6 +30,34 @@ class ToolHandlerService {
 
   /// Build context (used for accessing providers)
   final BuildContext contextProvider;
+
+  /// Lock for serializing interactive tool calls (ask_user, approval-gated
+  /// MCP tools) when tools are executed in parallel by providers.
+  final InteractiveToolLock interactiveToolLock = InteractiveToolLock();
+
+  /// Side-channel for sub-agent metadata keyed by toolCallId. The sub-agent
+  /// handler stores the conversation flow here before returning the text
+  /// result to the LLM. [StreamController] pops the metadata when building
+  /// [ToolUIPart] for UI rendering.
+  static final Map<String, Map<String, dynamic>> _subAgentMetadata =
+      <String, Map<String, dynamic>>{};
+
+  /// Store sub-agent metadata for a tool call. Called by the sub-agent
+  /// dispatch path before returning the text result.
+  static void setSubAgentMetadata(
+    String? toolCallId,
+    Map<String, dynamic> meta,
+  ) {
+    if (toolCallId == null || toolCallId.isEmpty) return;
+    _subAgentMetadata[toolCallId] = meta;
+  }
+
+  /// Pop sub-agent metadata for a tool call. Returns null if none.
+  /// Called by [StreamController] when building ToolUIPart.
+  static Map<String, dynamic>? popSubAgentMetadata(String? toolCallId) {
+    if (toolCallId == null || toolCallId.isEmpty) return null;
+    return _subAgentMetadata.remove(toolCallId);
+  }
 
   // ============================================================================
   // Tool Schema Sanitization
@@ -172,6 +203,7 @@ class ToolHandlerService {
     String modelId,
     bool hasBuiltInSearch, {
     required bool Function(String providerKey, String modelId) isToolModel,
+    SubAgentContext? subAgentContext,
   }) {
     final List<Map<String, dynamic>> toolDefs = <Map<String, dynamic>>[];
     final supportsTools = isToolModel(providerKey, modelId);
@@ -205,7 +237,80 @@ class ToolHandlerService {
     );
     toolDefs.addAll(mcpTools);
 
+    // Sub-agent tools
+    final subAgentToolDefs = _buildSubAgentToolDefinitions(
+      assistant: assistant,
+      supportsTools: supportsTools,
+      subAgentContext: subAgentContext,
+    );
+    toolDefs.addAll(subAgentToolDefs);
+
     return toolDefs;
+  }
+
+  /// Build tool definitions for each selected sub-agent.
+  /// Excludes sub-agents that would create a cycle (already in ancestor set).
+  List<Map<String, dynamic>> _buildSubAgentToolDefinitions({
+    required Assistant? assistant,
+    required bool supportsTools,
+    required SubAgentContext? subAgentContext,
+  }) {
+    if (!supportsTools || assistant == null) return [];
+    if (assistant.subAgentIds.isEmpty) return [];
+
+    final ap = contextProvider.read<AssistantProvider>();
+    final result = <Map<String, dynamic>>[];
+
+    for (final subId in assistant.subAgentIds) {
+      // Cycle detection: skip sub-agents already in the ancestor chain
+      if (subAgentContext != null && subAgentContext.wouldCycle(subId))
+        continue;
+
+      final subAssistant = ap.getById(subId);
+      if (subAssistant == null) continue;
+
+      final toolName = subAgentToolName(subId);
+      final promptExcerpt = _truncatePrompt(subAssistant.systemPrompt, 200);
+      final description = StringBuffer()
+        ..write('Delegate a task to assistant "')
+        ..write(subAssistant.name)
+        ..write(
+          '". The sub-agent will process the task and return a text result.',
+        );
+      if (promptExcerpt.isNotEmpty) {
+        description
+          ..write(' Context: ')
+          ..write(promptExcerpt);
+      }
+
+      result.add({
+        'type': 'function',
+        'function': {
+          'name': toolName,
+          'description': description.toString(),
+          'parameters': {
+            'type': 'object',
+            'properties': {
+              'task': {
+                'type': 'string',
+                'description':
+                    'The task description to delegate to this sub-agent.',
+              },
+            },
+            'required': ['task'],
+          },
+        },
+      });
+    }
+
+    return result;
+  }
+
+  String _truncatePrompt(String s, int maxLen) {
+    if (s.isEmpty) return '';
+    final trimmed = s.trim();
+    if (trimmed.length <= maxLen) return trimmed;
+    return '${trimmed.substring(0, maxLen)}...';
   }
 
   /// Build memory tool definitions (create/edit/delete).
@@ -342,6 +447,7 @@ class ToolHandlerService {
     Assistant? assistant, {
     ToolApprovalService? approvalService,
     AskUserInteractionService? askUserService,
+    SubAgentContext? subAgentContext,
   }) {
     final mcp = contextProvider.read<McpProvider>();
     final toolSvc = contextProvider.read<McpToolService>();
@@ -349,8 +455,73 @@ class ToolHandlerService {
     // use_build_context_synchronously warning
     final assistantProvider = contextProvider.read<AssistantProvider>();
 
+    // Build sub-agent tool name → assistant ID map at closure creation time
+    final subAgentToolNameMap = <String, String>{};
+    if (assistant != null && assistant.subAgentIds.isNotEmpty) {
+      for (final subId in assistant.subAgentIds) {
+        if (subAgentContext != null && subAgentContext.wouldCycle(subId)) {
+          continue;
+        }
+        if (assistantProvider.getById(subId) == null) continue;
+        subAgentToolNameMap[subAgentToolName(subId)] = subId;
+      }
+    }
+
     return (name, args, {toolCallId}) async {
       try {
+        // Sub-agent tools — checked first so delegation takes priority
+        if (subAgentToolNameMap.containsKey(name)) {
+          final subAssistantId = subAgentToolNameMap[name]!;
+          final subAssistant = assistantProvider.getById(subAssistantId);
+          if (subAssistant == null) {
+            return _toolError(
+              error: 'sub_agent_not_found',
+              message: 'The sub-agent assistant no longer exists.',
+              tool: name,
+            );
+          }
+          // Cycle detection
+          if (subAgentContext != null &&
+              subAgentContext.wouldCycle(subAssistantId)) {
+            return _toolError(
+              error: 'circular_delegation',
+              message:
+                  'Cannot delegate to "$subAssistantId" — it would create a circular delegation chain.',
+              tool: name,
+              instruction:
+                  'Choose a different sub-agent or handle the task directly.',
+            );
+          }
+          final task = (args['task'] ?? '').toString();
+          final runner = SubAgentRunner(
+            contextProvider: contextProvider,
+            subAgentContext:
+                subAgentContext?.descend(
+                  assistant!.id,
+                  'subagent_${DateTime.now().microsecondsSinceEpoch}',
+                ) ??
+                SubAgentContext(
+                  ancestorAssistantIds: {assistant!.id},
+                  registry: SubAgentCancellationRegistry(),
+                  parentRequestId:
+                      toolCallId ??
+                      'subagent_${DateTime.now().microsecondsSinceEpoch}',
+                ),
+          );
+          final result = await runner.run(
+            assistant: subAssistant,
+            task: task,
+            toolCallId: toolCallId,
+          );
+          // Store metadata for UI rendering via side-channel
+          setSubAgentMetadata(toolCallId, {
+            'subAgentName': result.assistantName,
+            'messages': result.messages,
+            if (result.error != null) 'error': result.error,
+          });
+          return result.text;
+        }
+
         // Search tool
         if (name == SearchToolService.toolName &&
             assistant?.searchEnabled == true) {
@@ -398,16 +569,21 @@ class ToolHandlerService {
           if (askUserService == null) {
             return _toolError(
               error: 'ask_user_unavailable',
-              message: 'Ask user interaction service is unavailable.',
+              message:
+                  'User input is not available in the current context. '
+                  'If you need user input, include the question in your response '
+                  'so the parent agent or user can address it.',
               tool: name,
             );
           }
           try {
-            final result = await askUserService.requestAnswer(
-              toolCallId: (toolCallId?.trim().isNotEmpty == true)
-                  ? toolCallId!.trim()
-                  : '${name}_${DateTime.now().microsecondsSinceEpoch}',
-              arguments: args,
+            final result = await interactiveToolLock.withLock(
+              () => askUserService.requestAnswer(
+                toolCallId: (toolCallId?.trim().isNotEmpty == true)
+                    ? toolCallId!.trim()
+                    : '${name}_${DateTime.now().microsecondsSinceEpoch}',
+                arguments: args,
+              ),
             );
             return result.toJsonString();
           } on AskUserInvalidRequestException catch (e) {
@@ -422,11 +598,13 @@ class ToolHandlerService {
         // Approval gate for MCP tools
         if (approvalService != null && mcp.toolNeedsApproval(name)) {
           // Generate a unique id for this tool call approval request
-          final toolCallId = '${name}_${DateTime.now().microsecondsSinceEpoch}';
-          final result = await approvalService.requestApproval(
-            toolCallId: toolCallId,
-            toolName: name,
-            arguments: args,
+          final approvalId = '${name}_${DateTime.now().microsecondsSinceEpoch}';
+          final result = await interactiveToolLock.withLock(
+            () => approvalService.requestApproval(
+              toolCallId: approvalId,
+              toolName: name,
+              arguments: args,
+            ),
           );
           if (!result.approved) {
             return _toolError(

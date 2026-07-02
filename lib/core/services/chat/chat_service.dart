@@ -338,6 +338,12 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Public wrapper for discarding a temporary conversation.
+  /// Used by [SubAgentRunner] to clean up ephemeral sub-agent conversations.
+  void discardTemporaryConversation(String id) =>
+      _discardTemporaryConversation(id);
+
+
   Future<void> deleteConversation(String id) async {
     if (!_initialized) return;
 

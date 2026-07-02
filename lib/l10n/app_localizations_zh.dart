@@ -669,6 +669,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get assistantEditPageMcpTab => 'MCP';
 
   @override
+  String get assistantEditPageSubAgentsTab => '子助手';
+
+  @override
   String get assistantEditPageQuickPhraseTab => '快捷短语';
 
   @override
@@ -1319,6 +1322,27 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get assistantEditMcpNoServersMessage => '暂无已启动的 MCP 服务器';
+
+  @override
+  String get subAgentsSheetTitle => '子助手';
+
+  @override
+  String get subAgentsSheetSubtitle => '此助手可通过 function calling 委派任务的助手';
+
+  @override
+  String get subAgentsNoCandidatesMessage => '没有其他可用助手';
+
+  @override
+  String get subAgentCardShowConversation => '展开子助手对话';
+
+  @override
+  String get subAgentCardHideConversation => '收起子助手对话';
+
+  @override
+  String get subAgentCardTaskLabel => '任务';
+
+  @override
+  String get subAgentCardResponseLabel => '回复';
 
   @override
   String get assistantEditMcpConnectedTag => '已连接';
@@ -5987,6 +6011,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get assistantEditPageMcpTab => 'MCP';
 
   @override
+  String get assistantEditPageSubAgentsTab => '子助手';
+
+  @override
   String get assistantEditPageQuickPhraseTab => '快捷短语';
 
   @override
@@ -6637,6 +6664,27 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get assistantEditMcpNoServersMessage => '暂无已启动的 MCP 服务器';
+
+  @override
+  String get subAgentsSheetTitle => '子助手';
+
+  @override
+  String get subAgentsSheetSubtitle => '此助手可通过 function calling 委派任务的助手';
+
+  @override
+  String get subAgentsNoCandidatesMessage => '没有其他可用助手';
+
+  @override
+  String get subAgentCardShowConversation => '展开子助手对话';
+
+  @override
+  String get subAgentCardHideConversation => '收起子助手对话';
+
+  @override
+  String get subAgentCardTaskLabel => '任务';
+
+  @override
+  String get subAgentCardResponseLabel => '回复';
 
   @override
   String get assistantEditMcpConnectedTag => '已连接';
@@ -11305,6 +11353,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get assistantEditPageMcpTab => 'MCP';
 
   @override
+  String get assistantEditPageSubAgentsTab => '子助手';
+
+  @override
   String get assistantEditPageQuickPhraseTab => '快捷片語';
 
   @override
@@ -11955,6 +12006,27 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get assistantEditMcpNoServersMessage => '暫無已啟動的 MCP 伺服器';
+
+  @override
+  String get subAgentsSheetTitle => '子助手';
+
+  @override
+  String get subAgentsSheetSubtitle => '此助手可透過 function calling 委派任務的助手';
+
+  @override
+  String get subAgentsNoCandidatesMessage => '沒有其他可用助手';
+
+  @override
+  String get subAgentCardShowConversation => '展開子助手對話';
+
+  @override
+  String get subAgentCardHideConversation => '收起子助手對話';
+
+  @override
+  String get subAgentCardTaskLabel => '任務';
+
+  @override
+  String get subAgentCardResponseLabel => '回覆';
 
   @override
   String get assistantEditMcpConnectedTag => '已連線';

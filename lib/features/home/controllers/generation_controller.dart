@@ -6,6 +6,7 @@ import '../../../core/providers/model_provider.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/services/api/chat_api_service.dart';
 import '../../../core/services/chat/chat_service.dart';
+import '../../../core/services/sub_agent/sub_agent_context.dart';
 import '../../../utils/assistant_regex.dart';
 import '../../../core/models/assistant_regex.dart';
 import '../services/message_builder_service.dart';
@@ -43,6 +44,36 @@ class GenerationController {
 
   /// Service for handling tool definitions and tool call execution
   final ToolHandlerService toolHandlerService;
+
+  /// Registry for sub-agent cancellation propagation. When a parent
+  /// conversation is cancelled, all active sub-agent streams are cancelled.
+  final SubAgentCancellationRegistry subAgentCancellationRegistry =
+      SubAgentCancellationRegistry();
+
+  /// Create a root [SubAgentContext] for a main-assistant conversation.
+  /// Returns null if the assistant has no sub-agents configured.
+  ///
+  /// [messageId] is the parent assistant message ID — used to push real-time
+  /// sub-agent progress to the correct tool part in the UI.
+  SubAgentContext? createRootSubAgentContext(
+    Assistant? assistant,
+    String conversationId,
+    String messageId,
+  ) {
+    if (assistant == null || assistant.subAgentIds.isEmpty) return null;
+    return SubAgentContext(
+      ancestorAssistantIds: {assistant.id},
+      registry: subAgentCancellationRegistry,
+      parentRequestId: conversationId,
+      onProgress: (toolCallId, progress) {
+        streamController.updateToolPartMetadata(
+          messageId,
+          toolCallId,
+          progress,
+        );
+      },
+    );
+  }
 
   /// Build context (used for accessing providers)
   final BuildContext contextProvider;
@@ -125,8 +156,9 @@ class GenerationController {
     Assistant? assistant,
     String providerKey,
     String modelId,
-    bool hasBuiltInSearch,
-  ) {
+    bool hasBuiltInSearch, {
+    SubAgentContext? subAgentContext,
+  }) {
     return toolHandlerService.buildToolDefinitions(
       settings,
       assistant,
@@ -134,6 +166,7 @@ class GenerationController {
       modelId,
       hasBuiltInSearch,
       isToolModel: isToolModel,
+      subAgentContext: subAgentContext,
     );
   }
 
@@ -144,12 +177,14 @@ class GenerationController {
     Assistant? assistant, {
     ToolApprovalService? approvalService,
     AskUserInteractionService? askUserService,
+    SubAgentContext? subAgentContext,
   }) {
     return toolHandlerService.buildToolCallHandler(
       settings,
       assistant,
       approvalService: approvalService,
       askUserService: askUserService,
+      subAgentContext: subAgentContext,
     );
   }
 

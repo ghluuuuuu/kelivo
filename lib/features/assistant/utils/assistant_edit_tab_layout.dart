@@ -3,6 +3,7 @@ const String assistantEditTabPrompts = 'prompts';
 const String assistantEditTabMemory = 'memory';
 const String assistantEditTabMcp = 'mcp';
 const String assistantEditTabLocalTools = 'localTools';
+const String assistantEditTabSubAgents = 'subAgents';
 const String assistantEditTabQuickPhrase = 'quickPhrase';
 const String assistantEditTabCustom = 'custom';
 const String assistantEditTabRegex = 'regex';
@@ -16,6 +17,7 @@ const List<String> defaultAssistantEditTabIds = [
   assistantEditTabRegex,
   assistantEditTabLocalTools,
   assistantEditTabMcp,
+  assistantEditTabSubAgents,
 ];
 
 List<String> orderAssistantEditTabIds({

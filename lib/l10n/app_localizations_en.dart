@@ -681,6 +681,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get assistantEditPageMcpTab => 'MCP';
 
   @override
+  String get assistantEditPageSubAgentsTab => 'Sub Agents';
+
+  @override
   String get assistantEditPageQuickPhraseTab => 'Quick Phrase';
 
   @override
@@ -1367,6 +1370,28 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get assistantEditMcpNoServersMessage => 'No running MCP servers';
+
+  @override
+  String get subAgentsSheetTitle => 'Sub Agents';
+
+  @override
+  String get subAgentsSheetSubtitle =>
+      'Assistants this agent can delegate tasks to via function calling';
+
+  @override
+  String get subAgentsNoCandidatesMessage => 'No other assistants available';
+
+  @override
+  String get subAgentCardShowConversation => 'Show sub-agent conversation';
+
+  @override
+  String get subAgentCardHideConversation => 'Hide sub-agent conversation';
+
+  @override
+  String get subAgentCardTaskLabel => 'Task';
+
+  @override
+  String get subAgentCardResponseLabel => 'Response';
 
   @override
   String get assistantEditMcpConnectedTag => 'Connected';

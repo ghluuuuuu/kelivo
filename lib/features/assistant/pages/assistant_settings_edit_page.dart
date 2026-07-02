@@ -56,6 +56,7 @@ part 'assistant_settings_edit_prompt_tab.dart';
 part 'assistant_settings_edit_memory_tab.dart';
 part 'assistant_settings_edit_local_tools_tab.dart';
 part 'assistant_settings_edit_mcp_tab.dart';
+part 'assistant_settings_edit_sub_agents_tab.dart';
 part 'assistant_settings_edit_quick_phrase_tab.dart';
 part 'assistant_settings_edit_custom_request_tab.dart';
 
@@ -111,6 +112,12 @@ List<_AssistantEditTabSpec> _assistantEditTabSpecs(
       label: l10n.assistantEditPageMcpTab,
       icon: Lucide.Terminal,
       child: _McpTab(assistantId: assistantId),
+    ),
+    _AssistantEditTabSpec(
+      id: assistantEditTabSubAgents,
+      label: l10n.assistantEditPageSubAgentsTab,
+      icon: Lucide.Users,
+      child: _SubAgentsTab(assistantId: assistantId),
     ),
     _AssistantEditTabSpec(
       id: assistantEditTabQuickPhrase,
@@ -1477,6 +1484,7 @@ enum _AssistantDesktopMenu {
   memory,
   localTools,
   mcp,
+  subAgents,
   quick,
   custom,
   regex,
@@ -1589,6 +1597,8 @@ class _DesktopAssistantDialogShellState
                         return _LocalToolsTab(assistantId: widget.assistantId);
                       case _AssistantDesktopMenu.mcp:
                         return _McpTab(assistantId: widget.assistantId);
+                      case _AssistantDesktopMenu.subAgents:
+                        return _SubAgentsTab(assistantId: widget.assistantId);
                       case _AssistantDesktopMenu.quick:
                         return _QuickPhraseTab(assistantId: widget.assistantId);
                       case _AssistantDesktopMenu.custom:
@@ -1632,6 +1642,7 @@ class _DesktopAssistantMenuState extends State<_DesktopAssistantMenu> {
       (_AssistantDesktopMenu.memory, l10n.assistantEditPageMemoryTab),
       (_AssistantDesktopMenu.localTools, l10n.assistantEditPageLocalToolsTab),
       (_AssistantDesktopMenu.mcp, l10n.assistantEditPageMcpTab),
+      (_AssistantDesktopMenu.subAgents, l10n.assistantEditPageSubAgentsTab),
       (_AssistantDesktopMenu.quick, l10n.assistantEditPageQuickPhraseTab),
       (_AssistantDesktopMenu.custom, l10n.assistantEditPageCustomTab),
       (_AssistantDesktopMenu.regex, l10n.assistantEditPageRegexTab),

@@ -444,23 +444,28 @@ Stream<ChatStreamChunk> _sendGoogleVertexClaudeStream({
           usage: totalUsage,
           toolCalls: callInfos,
         );
+        final settledVertex = await executeToolCallsParallel([
+          for (final e in toolUses.entries)
+            ToolCallRequest(
+              id: e.key,
+              name: (e.value['name'] ?? '').toString(),
+              args: (e.value['args'] as Map<String, dynamic>),
+            ),
+        ], onToolCall);
         final results = <Map<String, dynamic>>[];
         final resultsInfo = <ToolResultInfo>[];
-        for (final e in toolUses.entries) {
-          final name = (e.value['name'] ?? '').toString();
-          final args = (e.value['args'] as Map<String, dynamic>);
-          final res = await onToolCall(name, args, toolCallId: e.key);
+        for (final s in settledVertex) {
           results.add({
             'type': 'tool_result',
-            'tool_use_id': e.key,
-            'content': res,
+            'tool_use_id': s.id,
+            'content': s.content,
           });
           resultsInfo.add(
             ToolResultInfo(
-              id: e.key,
-              name: name,
-              arguments: args,
-              content: res,
+              id: s.id,
+              name: s.name,
+              arguments: s.args,
+              content: s.content,
             ),
           );
         }

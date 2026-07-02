@@ -7,6 +7,7 @@ import '../../../core/providers/settings_provider.dart';
 import '../../../core/services/api/chat_api_service.dart';
 import '../../../core/services/chat/chat_service.dart';
 import '../../chat/widgets/chat_message_widget.dart';
+import '../services/tool_handler_service.dart';
 import '../../../utils/markdown_media_sanitizer.dart';
 import 'streaming_content_notifier.dart';
 
@@ -104,6 +105,38 @@ class StreamController {
   /// Tool UI parts per assistant message.
   final Map<String, List<ToolUIPart>> _toolParts = <String, List<ToolUIPart>>{};
   Map<String, List<ToolUIPart>> get toolParts => _toolParts;
+
+  /// Update the metadata of a tool part identified by [toolCallId] in real-time.
+  /// Used by sub-agent progress callbacks to push live conversation flow to UI
+  /// without waiting for the tool result.
+  void updateToolPartMetadata(
+    String messageId,
+    String toolCallId,
+    Map<String, dynamic> metadata,
+  ) {
+    final parts = _toolParts[messageId];
+    if (parts == null) return;
+    for (int i = 0; i < parts.length; i++) {
+      if (parts[i].id == toolCallId) {
+        parts[i] = ToolUIPart(
+          id: parts[i].id,
+          toolName: parts[i].toolName,
+          arguments: parts[i].arguments,
+          content: parts[i].content,
+          loading: parts[i].loading,
+          metadata: metadata,
+        );
+        final splits = _contentSplits[messageId];
+        streamingContentNotifier.notifyToolPartsUpdated(
+          messageId,
+          contentSplitOffsets: splits?.offsets,
+          reasoningCountAtSplit: splits?.reasoningCounts,
+          toolCountAtSplit: splits?.toolCounts,
+        );
+        return;
+      }
+    }
+  }
 
   /// Gemini thought signatures per assistant message.
   final Map<String, String> _geminiThoughtSigs = <String, String>{};
@@ -901,6 +934,7 @@ class StreamController {
           toolName: c.name,
           arguments: c.arguments,
           loading: true,
+          metadata: c.metadata,
         ),
       );
     }
@@ -955,6 +989,14 @@ class StreamController {
 
     final parts = List<ToolUIPart>.of(_toolParts[messageId] ?? const []);
     for (final r in chunk.toolResults!) {
+      // Pop sub-agent metadata from the side-channel (if any)
+      final subAgentMeta = ToolHandlerService.popSubAgentMetadata(r.id);
+      final mergedMetadata = <String, dynamic>{
+        if (r.metadata != null) ...r.metadata!,
+        if (subAgentMeta != null) ...subAgentMeta,
+      };
+      final finalMetadata = mergedMetadata.isEmpty ? null : mergedMetadata;
+
       int idx = -1;
       for (int i = 0; i < parts.length; i++) {
         if (parts[i].loading &&
@@ -973,6 +1015,7 @@ class StreamController {
               : parts[idx].arguments,
           content: r.content,
           loading: false,
+          metadata: finalMetadata ?? parts[idx].metadata,
         );
       } else {
         parts.add(
@@ -982,6 +1025,7 @@ class StreamController {
             arguments: r.arguments,
             content: r.content,
             loading: false,
+            metadata: finalMetadata,
           ),
         );
       }
@@ -993,7 +1037,7 @@ class StreamController {
           name: r.name,
           arguments: args,
           content: r.content,
-          metadata: r.metadata,
+          metadata: finalMetadata,
         );
       } catch (_) {}
     }
@@ -1275,6 +1319,9 @@ class StreamController {
                     ? e['content'].toString()
                     : null,
                 loading: !(e['content']?.toString().isNotEmpty == true),
+                metadata: (e['metadata'] is Map)
+                    ? Map<String, dynamic>.from(e['metadata'] as Map)
+                    : null,
               ),
             )
             .toList();

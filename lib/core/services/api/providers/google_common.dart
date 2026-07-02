@@ -1,5 +1,19 @@
 part of '../chat_api_service.dart';
 
+/// Helper class for Gemini parallel tool execution.
+class _GeminiToolCallInfo {
+  final Map fc;
+  final String name;
+  final Map<String, dynamic> args;
+  final String partId;
+  const _GeminiToolCallInfo({
+    required this.fc,
+    required this.name,
+    required this.args,
+    required this.partId,
+  });
+}
+
 /// Builds the Gemini tools array, handling Gemini 3 coexistence vs 2.x mutual exclusion.
 ///
 /// Gemini 3: built-in tools can coexist with function_declarations (MCP).
@@ -588,6 +602,8 @@ Stream<ChatStreamChunk> _sendGoogleStream(
           .toList();
       if (functionCallParts.isNotEmpty && onToolCall != null) {
         final responseParts = <Map<String, dynamic>>[];
+        // Collect tool call info first
+        final callInfos = <_GeminiToolCallInfo>[];
         for (int idx = 0; idx < functionCallParts.length; idx++) {
           final fc = functionCallParts[idx] as Map;
           final call = (fc['functionCall'] as Map).cast<String, dynamic>();
@@ -595,16 +611,31 @@ Stream<ChatStreamChunk> _sendGoogleStream(
           final args =
               (call['args'] as Map?)?.cast<String, dynamic>() ??
               const <String, dynamic>{};
-          // Prefer API-provided id (part-level), fall back to synthetic.
           final partId = _effectiveToolCallId(fc['id'], 'fn', idx);
+          callInfos.add(
+            _GeminiToolCallInfo(fc: fc, name: name, args: args, partId: partId),
+          );
+        }
+        // Yield all placeholders first
+        for (final ci in callInfos) {
           yield ChatStreamChunk(
             content: '',
             isDone: false,
             totalTokens: totalUsage?.totalTokens ?? 0,
             usage: totalUsage,
-            toolCalls: [ToolCallInfo(id: partId, name: name, arguments: args)],
+            toolCalls: [
+              ToolCallInfo(id: ci.partId, name: ci.name, arguments: ci.args),
+            ],
           );
-          final res = await onToolCall(name, args, toolCallId: partId);
+        }
+        // Execute all tool calls in parallel
+        final settled = await executeToolCallsParallel([
+          for (final ci in callInfos)
+            ToolCallRequest(id: ci.partId, name: ci.name, args: ci.args),
+        ], onToolCall);
+        // Yield all results + build response parts
+        for (final s in settled) {
+          final ci = callInfos.firstWhere((c) => c.partId == s.id);
           yield ChatStreamChunk(
             content: '',
             isDone: false,
@@ -612,21 +643,20 @@ Stream<ChatStreamChunk> _sendGoogleStream(
             usage: totalUsage,
             toolResults: [
               ToolResultInfo(
-                id: partId,
-                name: name,
-                arguments: args,
-                content: res,
+                id: s.id,
+                name: s.name,
+                arguments: s.args,
+                content: s.content,
               ),
             ],
           );
-          final frPart = <String, dynamic>{
+          responseParts.add({
             'functionResponse': {
-              'name': name,
-              'response': {'result': res},
-              if (fc.containsKey('id')) 'id': fc['id'],
+              'name': s.name,
+              'response': {'result': s.content},
+              if (ci.fc.containsKey('id')) 'id': ci.fc['id'],
             },
-          };
-          responseParts.add(frPart);
+          });
         }
         currentContents = [
           ...currentContents,

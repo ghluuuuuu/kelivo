@@ -8,6 +8,7 @@ import '../../../core/providers/settings_provider.dart';
 import '../../../core/services/api/chat_api_service.dart';
 import '../../../core/services/chat/chat_service.dart';
 import '../../../core/services/model_override_payload_parser.dart';
+import '../../../core/services/sub_agent/sub_agent_context.dart';
 import '../../../core/utils/multimodal_input_utils.dart';
 import '../../../core/utils/openai_model_compat.dart';
 import '../../../utils/assistant_regex.dart';
@@ -121,6 +122,7 @@ class MessageGenerationService {
     required String modelId,
     ToolApprovalService? approvalService,
     AskUserInteractionService? askUserService,
+    SubAgentContext? subAgentContext,
   }) async {
     final cfg = settings.getProviderConfig(providerKey);
     final kind = ProviderConfig.classify(
@@ -203,6 +205,7 @@ class MessageGenerationService {
       providerKey,
       modelId,
       hasBuiltInSearch,
+      subAgentContext: subAgentContext,
     );
     final onToolCall = toolDefs.isNotEmpty
         ? generationController.buildToolCallHandler(
@@ -210,6 +213,7 @@ class MessageGenerationService {
             assistant,
             approvalService: approvalService,
             askUserService: askUserService,
+            subAgentContext: subAgentContext,
           )
         : null;
 

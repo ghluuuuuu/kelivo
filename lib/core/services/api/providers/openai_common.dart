@@ -1540,17 +1540,20 @@ Stream<ChatStreamChunk> _sendOpenAIStream(
               toolCalls: callInfos,
             );
           }
+          final settled = await executeToolCallsParallel([
+            for (final c in callInfos)
+              ToolCallRequest(id: c.id, name: c.name, args: c.arguments),
+          ], onToolCall);
           final results = <Map<String, dynamic>>[];
           final resultsInfo = <ToolResultInfo>[];
-          for (final c in callInfos) {
-            final res = await onToolCall(c.name, c.arguments, toolCallId: c.id);
-            results.add({'tool_call_id': c.id, 'content': res});
+          for (final s in settled) {
+            results.add({'tool_call_id': s.id, 'content': s.content});
             resultsInfo.add(
               ToolResultInfo(
-                id: c.id,
-                name: c.name,
-                arguments: c.arguments,
-                content: res,
+                id: s.id,
+                name: s.name,
+                arguments: s.args,
+                content: s.content,
               ),
             );
           }
@@ -1754,16 +1757,25 @@ Stream<ChatStreamChunk> _sendOpenAIStream(
           }
 
           // Execute tools and emit results
+          final settledStream = await executeToolCallsParallel([
+            for (final m in toolMsgs)
+              ToolCallRequest(
+                id: m['__id'] as String,
+                name: m['__name'] as String,
+                args: m['__args'] as Map<String, dynamic>,
+              ),
+          ], onToolCall);
           final results = <Map<String, dynamic>>[];
           final resultsInfo = <ToolResultInfo>[];
-          for (final m in toolMsgs) {
-            final name = m['__name'] as String;
-            final id = m['__id'] as String;
-            final args = (m['__args'] as Map<String, dynamic>);
-            final res = await onToolCall(name, args, toolCallId: id);
-            results.add({'tool_call_id': id, 'content': res});
+          for (final s in settledStream) {
+            results.add({'tool_call_id': s.id, 'content': s.content});
             resultsInfo.add(
-              ToolResultInfo(id: id, name: name, arguments: args, content: res),
+              ToolResultInfo(
+                id: s.id,
+                name: s.name,
+                arguments: s.args,
+                content: s.content,
+              ),
             );
           }
           if (resultsInfo.isNotEmpty) {
@@ -2138,20 +2150,24 @@ Stream<ChatStreamChunk> _sendOpenAIStream(
                   toolCalls: callInfos2,
                 );
               }
+              final settled2 = await executeToolCallsParallel([
+                for (final m in toolMsgs2)
+                  ToolCallRequest(
+                    id: m['__id'] as String,
+                    name: m['__name'] as String,
+                    args: m['__args'] as Map<String, dynamic>,
+                  ),
+              ], onToolCall);
               final results2 = <Map<String, dynamic>>[];
               final resultsInfo2 = <ToolResultInfo>[];
-              for (final m in toolMsgs2) {
-                final name = m['__name'] as String;
-                final id = m['__id'] as String;
-                final args = (m['__args'] as Map<String, dynamic>);
-                final res = await onToolCall(name, args, toolCallId: id);
-                results2.add({'tool_call_id': id, 'content': res});
+              for (final s in settled2) {
+                results2.add({'tool_call_id': s.id, 'content': s.content});
                 resultsInfo2.add(
                   ToolResultInfo(
-                    id: id,
-                    name: name,
-                    arguments: args,
-                    content: res,
+                    id: s.id,
+                    name: s.name,
+                    arguments: s.args,
+                    content: s.content,
                   ),
                 );
               }
@@ -2512,25 +2528,29 @@ Stream<ChatStreamChunk> _sendOpenAIStream(
                 lastResponseOutputItems,
                 callInfos,
               );
+              final settledResp = await executeToolCallsParallel([
+                for (final m in msgs)
+                  ToolCallRequest(
+                    id: m['__id'] as String,
+                    name: m['__name'] as String,
+                    args: m['__args'] as Map<String, dynamic>,
+                  ),
+              ], onToolCall);
               final resultsInfo = <ToolResultInfo>[];
               final followUpOutputs = <Map<String, dynamic>>[];
-              for (final m in msgs) {
-                final nm = m['__name'] as String;
-                final id2 = m['__id'] as String;
-                final args = (m['__args'] as Map<String, dynamic>);
-                final res = await onToolCall(nm, args, toolCallId: id2);
+              for (final s in settledResp) {
                 resultsInfo.add(
                   ToolResultInfo(
-                    id: id2,
-                    name: nm,
-                    arguments: args,
-                    content: res,
+                    id: s.id,
+                    name: s.name,
+                    arguments: s.args,
+                    content: s.content,
                   ),
                 );
                 followUpOutputs.add({
                   'type': 'function_call_output',
-                  'call_id': id2,
-                  'output': res,
+                  'call_id': s.id,
+                  'output': s.content,
                 });
               }
               if (resultsInfo.isNotEmpty) {
@@ -2802,25 +2822,29 @@ Stream<ChatStreamChunk> _sendOpenAIStream(
                   outItems2,
                   callInfos2,
                 );
+                final settledResp2 = await executeToolCallsParallel([
+                  for (final m in msgs2)
+                    ToolCallRequest(
+                      id: m['__id'] as String,
+                      name: m['__name'] as String,
+                      args: m['__args'] as Map<String, dynamic>,
+                    ),
+                ], onToolCall);
                 final resultsInfo2 = <ToolResultInfo>[];
                 final followUpOutputs2 = <Map<String, dynamic>>[];
-                for (final m in msgs2) {
-                  final nm = m['__name'] as String;
-                  final id2 = m['__id'] as String;
-                  final args2 = (m['__args'] as Map<String, dynamic>);
-                  final res2 = await onToolCall(nm, args2, toolCallId: id2);
+                for (final s in settledResp2) {
                   resultsInfo2.add(
                     ToolResultInfo(
-                      id: id2,
-                      name: nm,
-                      arguments: args2,
-                      content: res2,
+                      id: s.id,
+                      name: s.name,
+                      arguments: s.args,
+                      content: s.content,
                     ),
                   );
                   followUpOutputs2.add({
                     'type': 'function_call_output',
-                    'call_id': id2,
-                    'output': res2,
+                    'call_id': s.id,
+                    'output': s.content,
                   });
                 }
                 if (resultsInfo2.isNotEmpty) {
@@ -3155,16 +3179,25 @@ Stream<ChatStreamChunk> _sendOpenAIStream(
             );
           }
           // Execute tools and emit results
+          final settled1 = await executeToolCallsParallel([
+            for (final m in toolMsgs)
+              ToolCallRequest(
+                id: m['__id'] as String,
+                name: m['__name'] as String,
+                args: m['__args'] as Map<String, dynamic>,
+              ),
+          ], onToolCall);
           final results = <Map<String, dynamic>>[];
           final resultsInfo = <ToolResultInfo>[];
-          for (final m in toolMsgs) {
-            final name = m['__name'] as String;
-            final id = m['__id'] as String;
-            final args = (m['__args'] as Map<String, dynamic>);
-            final res = await onToolCall(name, args, toolCallId: id);
-            results.add({'tool_call_id': id, 'content': res});
+          for (final s in settled1) {
+            results.add({'tool_call_id': s.id, 'content': s.content});
             resultsInfo.add(
-              ToolResultInfo(id: id, name: name, arguments: args, content: res),
+              ToolResultInfo(
+                id: s.id,
+                name: s.name,
+                arguments: s.args,
+                content: s.content,
+              ),
             );
           }
           if (resultsInfo.isNotEmpty) {
@@ -3176,6 +3209,7 @@ Stream<ChatStreamChunk> _sendOpenAIStream(
               toolResults: resultsInfo,
             );
           }
+
           // Build follow-up messages
           final mm2 = <Map<String, dynamic>>[];
           for (final m in messages) {
@@ -3551,20 +3585,24 @@ Stream<ChatStreamChunk> _sendOpenAIStream(
                   toolCalls: callInfos2,
                 );
               }
+              final settled2 = await executeToolCallsParallel([
+                for (final m in toolMsgs2)
+                  ToolCallRequest(
+                    id: m['__id'] as String,
+                    name: m['__name'] as String,
+                    args: m['__args'] as Map<String, dynamic>,
+                  ),
+              ], onToolCall);
               final results2 = <Map<String, dynamic>>[];
               final resultsInfo2 = <ToolResultInfo>[];
-              for (final m in toolMsgs2) {
-                final name = m['__name'] as String;
-                final id = m['__id'] as String;
-                final args = (m['__args'] as Map<String, dynamic>);
-                final res = await onToolCall(name, args, toolCallId: id);
-                results2.add({'tool_call_id': id, 'content': res});
+              for (final s in settled2) {
+                results2.add({'tool_call_id': s.id, 'content': s.content});
                 resultsInfo2.add(
                   ToolResultInfo(
-                    id: id,
-                    name: name,
-                    arguments: args,
-                    content: res,
+                    id: s.id,
+                    name: s.name,
+                    arguments: s.args,
+                    content: s.content,
                   ),
                 );
               }
@@ -3663,20 +3701,24 @@ Stream<ChatStreamChunk> _sendOpenAIStream(
                 );
               }
               // Execute tools and emit results
+              final settledX = await executeToolCallsParallel([
+                for (final m in toolMsgs)
+                  ToolCallRequest(
+                    id: m['__id'] as String,
+                    name: m['__name'] as String,
+                    args: m['__args'] as Map<String, dynamic>,
+                  ),
+              ], onToolCall);
               final results = <Map<String, dynamic>>[];
               final resultsInfo = <ToolResultInfo>[];
-              for (final m in toolMsgs) {
-                final name = m['__name'] as String;
-                final id = m['__id'] as String;
-                final args = (m['__args'] as Map<String, dynamic>);
-                final res = await onToolCall(name, args, toolCallId: id);
-                results.add({'tool_call_id': id, 'content': res});
+              for (final s in settledX) {
+                results.add({'tool_call_id': s.id, 'content': s.content});
                 resultsInfo.add(
                   ToolResultInfo(
-                    id: id,
-                    name: name,
-                    arguments: args,
-                    content: res,
+                    id: s.id,
+                    name: s.name,
+                    arguments: s.args,
+                    content: s.content,
                   ),
                 );
               }
@@ -4041,20 +4083,24 @@ Stream<ChatStreamChunk> _sendOpenAIStream(
                       toolCalls: callInfos2,
                     );
                   }
+                  final settled2X = await executeToolCallsParallel([
+                    for (final m in toolMsgs2)
+                      ToolCallRequest(
+                        id: m['__id'] as String,
+                        name: m['__name'] as String,
+                        args: m['__args'] as Map<String, dynamic>,
+                      ),
+                  ], onToolCall);
                   final results2 = <Map<String, dynamic>>[];
                   final resultsInfo2 = <ToolResultInfo>[];
-                  for (final m in toolMsgs2) {
-                    final name = m['__name'] as String;
-                    final id = m['__id'] as String;
-                    final args = (m['__args'] as Map<String, dynamic>);
-                    final res = await onToolCall(name, args, toolCallId: id);
-                    results2.add({'tool_call_id': id, 'content': res});
+                  for (final s in settled2X) {
+                    results2.add({'tool_call_id': s.id, 'content': s.content});
                     resultsInfo2.add(
                       ToolResultInfo(
-                        id: id,
-                        name: name,
-                        arguments: args,
-                        content: res,
+                        id: s.id,
+                        name: s.name,
+                        arguments: s.args,
+                        content: s.content,
                       ),
                     );
                   }

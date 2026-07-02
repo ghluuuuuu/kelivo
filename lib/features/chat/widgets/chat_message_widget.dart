@@ -96,6 +96,9 @@ Uri? _tryNormalizeExternalUri(String raw) {
 }
 
 IconData _toolIconFor(String name, [Map<String, dynamic> args = const {}]) {
+  if (name.startsWith('subagent_')) {
+    return Lucide.Bot;
+  }
   final localIcon = _localToolIconFor(name, args);
   if (localIcon != null) return localIcon;
   switch (name) {
@@ -236,8 +239,15 @@ String _toolTitleFor(
   String name,
   Map<String, dynamic> args, {
   required bool isResult,
+  Map<String, dynamic>? metadata,
 }) {
   final l10n = AppLocalizations.of(context)!;
+  if (name.startsWith('subagent_')) {
+    final subName = (metadata?['subAgentName'] as String?) ?? name;
+    final task = (args['task'] ?? '').toString().trim();
+    // For sub-agents, only show the sub-agent name (task is too long for title)
+    return subName;
+  }
   if (name == LocalToolNames.askUser) {
     return _askUserToolTitleFor(l10n, args);
   }
@@ -392,6 +402,7 @@ void _showToolDetail(BuildContext context, ToolUIPart part) {
                                 part.toolName,
                                 part.arguments,
                                 isResult: !part.loading,
+                                metadata: part.metadata,
                               ),
                               style: TextStyle(
                                 fontSize: 16,
@@ -560,6 +571,7 @@ void _showToolDetail(BuildContext context, ToolUIPart part) {
                             part.toolName,
                             part.arguments,
                             isResult: !part.loading,
+                            metadata: part.metadata,
                           ),
                           style: TextStyle(
                             fontSize: 16,
@@ -3016,6 +3028,373 @@ Widget _buildSharedChatSurface(
   }
 }
 
+/// Reusable bubble container (extracted from _ChatMessageWidgetState for
+/// sub-agent inline rendering). Renders a message bubble with the same
+/// visual style as main conversation messages.
+Widget _buildMessageBubble({
+  required BuildContext context,
+  required bool isUser,
+  required Widget child,
+}) {
+  final cs = Theme.of(context).colorScheme;
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  BorderRadius radius = BorderRadius.circular(16);
+  return _buildSharedChatSurface(
+    context,
+    borderRadius: radius,
+    padding: const EdgeInsets.all(12),
+    defaultColor: isUser
+        ? (isDark
+              ? cs.primary.withValues(alpha: 0.15)
+              : cs.primary.withValues(alpha: 0.08))
+        : null,
+    bareOnDefault: !isUser,
+    child: child,
+  );
+}
+
+/// Inline sub-agent conversation renderer.
+///
+/// Renders the sub-agent's full conversation flow (task → response, including
+/// internal tool calls) using the same visual style as main conversation
+/// messages: message bubbles for user/assistant text, timeline steps for
+/// internal tool calls.
+class SubAgentInlineConversation extends StatelessWidget {
+  const SubAgentInlineConversation({
+    super.key,
+    required this.metadata,
+    required this.loading,
+    this.task,
+  });
+
+  /// Metadata from ToolUIPart.metadata, containing:
+  /// - `subAgentName`: String
+  /// - `messages`: List of {role, content, type, toolEvents}
+  final Map<String, dynamic>? metadata;
+
+  /// Whether the sub-agent is still running (shows loading indicator).
+  final bool loading;
+
+  /// The task assigned to the sub-agent (for display).
+  final String? task;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context)!;
+    final settings = context.watch<SettingsProvider>();
+
+    final messagesRaw = metadata?['messages'];
+    final messages = (messagesRaw is List)
+        ? messagesRaw
+              .whereType<Map>()
+              .map((m) => Map<String, dynamic>.from(m))
+              .toList()
+        : <Map<String, dynamic>>[];
+
+    final bool isDesktop =
+        defaultTargetPlatform == TargetPlatform.macOS ||
+        defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.linux;
+    final double baseFontSize = isDesktop ? 14.0 : 15.7;
+
+    final messageWidgets = <Widget>[];
+
+    // Show task as first item if provided
+    if (task != null && task!.isNotEmpty) {
+      messageWidgets.add(
+        Padding(
+          padding: EdgeInsets.only(bottom: 8),
+          child: Container(
+            padding: EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: cs.primary.withValues(alpha: 0.06),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: cs.primary.withValues(alpha: 0.15),
+                width: 1,
+              ),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Lucide.FileText, size: 14, color: cs.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    task!,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.4,
+                      color: cs.onSurface.withValues(alpha: 0.85),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    for (int i = 0; i < messages.length; i++) {
+      final msg = messages[i];
+      final role = (msg['role'] ?? msg['type'] ?? '').toString();
+      final content = (msg['content'] ?? '').toString();
+      final isUser = role == 'user';
+      final isStreaming = role == 'assistant_streaming';
+
+      // Skip the first user message if we're already showing the task card
+      if (isUser && i == 0 && task != null && task!.isNotEmpty) {
+        continue;
+      }
+
+      // Internal tool events for this message (collect first to check if we need to render)
+      final toolEventsRaw = msg['toolEvents'];
+      final toolEvents = (toolEventsRaw is List)
+          ? toolEventsRaw
+                .whereType<Map>()
+                .map((m) => Map<String, dynamic>.from(m))
+                .toList()
+          : <Map<String, dynamic>>[];
+
+      // Message bubble (render if has content OR if it's user message OR if it has tool events)
+      if (content.isNotEmpty || isUser || toolEvents.isNotEmpty) {
+        if (content.isNotEmpty) {
+          Widget textWidget;
+          if (settings.enableAssistantMarkdown && !isUser) {
+            textWidget = MarkdownWithCodeHighlight(
+              text: content,
+              baseStyle: TextStyle(fontSize: baseFontSize, height: 1.5),
+              streaming: isStreaming,
+            );
+          } else {
+            textWidget = Text(
+              content,
+              style: TextStyle(
+                fontSize: baseFontSize,
+                height: 1.5,
+                color: cs.onSurface,
+              ),
+            );
+          }
+
+          messageWidgets.add(
+            Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: SizedBox(
+                width: double.infinity,
+                child: _buildMessageBubble(
+                  context: context,
+                  isUser: isUser,
+                  child: textWidget,
+                ),
+              ),
+            ),
+          );
+        }
+
+        // Render tool events immediately after this message
+        if (toolEvents.isNotEmpty) {
+          messageWidgets.add(
+            Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: _SubAgentToolEventsTimeline(events: toolEvents),
+            ),
+          );
+        }
+      }
+    }
+
+    // Loading placeholder when no messages yet
+    if (messages.isEmpty && loading) {
+      messageWidgets.add(
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            children: [
+              LoadingIndicator(
+                height: 12,
+                dotSize: 3,
+                spacing: 2,
+                color: cs.onSurface.withValues(alpha: 0.5),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                l10n.chatMessageWidgetNoResultYet,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: cs.onSurface.withValues(alpha: 0.5),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: messageWidgets,
+    );
+  }
+}
+
+/// Compact timeline for sub-agent internal tool calls, visually matching
+/// the main conversation's _ChainOfThoughtToolStep style.
+class _SubAgentToolEventsTimeline extends StatelessWidget {
+  const _SubAgentToolEventsTimeline({required this.events});
+
+  final List<Map<String, dynamic>> events;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final fg = _chatSurfaceForegroundPalette(context);
+
+    // Pair tool_call with their tool_result (by name, sequential)
+    final steps = <_SubAgentToolEventStep>[];
+    for (final e in events) {
+      final type = (e['type'] ?? '').toString();
+      if (type == 'tool_call') {
+        steps.add(_SubAgentToolEventStep(
+          name: (e['name'] ?? '').toString(),
+          arguments: (e['arguments'] as Map?)?.cast<String, dynamic>() ?? const {},
+          result: null,
+        ));
+      } else if (type == 'tool_result') {
+        // Attach to the last matching call, or add standalone
+        final name = (e['name'] ?? '').toString();
+        final content = (e['content'] ?? '').toString();
+        int matchIdx = -1;
+        for (int i = steps.length - 1; i >= 0; i--) {
+          if (steps[i].name == name && steps[i].result == null) {
+            matchIdx = i;
+            break;
+          }
+        }
+        if (matchIdx >= 0) {
+          steps[matchIdx] = _SubAgentToolEventStep(
+            name: steps[matchIdx].name,
+            arguments: steps[matchIdx].arguments,
+            result: content,
+          );
+        } else {
+          steps.add(_SubAgentToolEventStep(
+            name: name,
+            arguments: const {},
+            result: content,
+          ));
+        }
+      }
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, top: 4, bottom: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (int i = 0; i < steps.length; i++)
+            _SubAgentToolEventRow(
+              step: steps[i],
+              isFirst: i == 0,
+              isLast: i == steps.length - 1,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SubAgentToolEventStep {
+  final String name;
+  final Map<String, dynamic> arguments;
+  final String? result;
+  const _SubAgentToolEventStep({
+    required this.name,
+    required this.arguments,
+    required this.result,
+  });
+}
+
+class _SubAgentToolEventRow extends StatefulWidget {
+  const _SubAgentToolEventRow({
+    required this.step,
+    required this.isFirst,
+    required this.isLast,
+  });
+
+  final _SubAgentToolEventStep step;
+  final bool isFirst;
+  final bool isLast;
+
+  @override
+  State<_SubAgentToolEventRow> createState() => _SubAgentToolEventRowState();
+}
+
+class _SubAgentToolEventRowState extends State<_SubAgentToolEventRow> {
+  bool _expanded = false; // Start collapsed
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final fg = _chatSurfaceForegroundPalette(context);
+    final bool hasResult = widget.step.result != null && widget.step.result!.isNotEmpty;
+
+    // Compact argument summary
+    String argsSummary = '';
+    if (widget.step.arguments.isNotEmpty) {
+      final entries = widget.step.arguments.entries.take(2).map((e) {
+        final v = e.value?.toString() ?? '';
+        final truncated = v.length > 40 ? '${v.substring(0, 40)}...' : v;
+        return '${e.key}: $truncated';
+      });
+      argsSummary = entries.join(', ');
+      if (widget.step.arguments.length > 2) argsSummary += ' ...';
+    }
+
+    return _TimelineStepShell(
+      icon: Icon(
+        hasResult ? Lucide.Check : Lucide.Wrench,
+        size: 14,
+        color: fg.strong,
+      ),
+      label: Text(
+        argsSummary.isNotEmpty ? '${widget.step.name} ($argsSummary)' : widget.step.name,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: AppFontWeights.semibold,
+          color: fg.strong,
+        ),
+      ),
+      isFirst: widget.isFirst,
+      isLast: widget.isLast,
+      onTap: hasResult ? () => setState(() => _expanded = !_expanded) : null,
+      indicator: hasResult
+          ? Icon(
+              _expanded ? Lucide.ChevronUp : Lucide.ChevronDown,
+              size: 14,
+              color: fg.muted,
+            )
+          : null,
+      content: hasResult
+          ? Text(
+              widget.step.result!,
+              maxLines: _expanded ? null : 4,
+              overflow: _expanded ? null : TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                height: 1.4,
+                color: fg.body,
+              ),
+            )
+          : null,
+      contentVisible: hasResult && _expanded,
+    );
+  }
+}
+
 class _ChatSurfaceForegroundPalette {
   const _ChatSurfaceForegroundPalette({
     required this.strong,
@@ -3320,12 +3699,14 @@ class ToolUIPart {
   final Map<String, dynamic> arguments;
   final String? content; // null means still loading/result not yet available
   final bool loading;
+  final Map<String, dynamic>? metadata;
   const ToolUIPart({
     required this.id,
     required this.toolName,
     required this.arguments,
     this.content,
     this.loading = false,
+    this.metadata,
   });
 }
 
@@ -3533,6 +3914,7 @@ class _TimelineStepShell extends StatelessWidget {
     this.indicator,
     this.content,
     this.contentVisible = false,
+    this.isSubAgent = false,
   });
 
   final Widget icon;
@@ -3544,6 +3926,7 @@ class _TimelineStepShell extends StatelessWidget {
   final Widget? indicator;
   final Widget? content;
   final bool contentVisible;
+  final bool isSubAgent;
 
   @override
   Widget build(BuildContext context) {
@@ -3583,49 +3966,55 @@ class _TimelineStepShell extends StatelessWidget {
       ],
     );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        IosCardPress(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
-          baseColor: Colors.transparent,
-          pressedScale: 1,
-          padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 0),
-          child: header,
-        ),
-        Stack(
-          clipBehavior: Clip.none,
-          children: [
-            if (!isLast)
-              Positioned(
-                left: _timelineLineX,
-                top: 0,
-                bottom: 0,
-                child: SizedBox(
-                  key: const ValueKey('chatMessageTimelineContentLine'),
-                  width: 1,
-                  child: ColoredBox(color: fg.divider),
-                ),
+    final columnChildren = [
+      IosCardPress(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        baseColor: Colors.transparent,
+        pressedScale: 1,
+        padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 0),
+        child: header,
+      ),
+      Stack(
+        clipBehavior: Clip.none,
+        children: [
+          if (!isLast)
+            Positioned(
+              left: _timelineLineX,
+              top: 0,
+              bottom: 0,
+              child: SizedBox(
+                key: const ValueKey('chatMessageTimelineContentLine'),
+                width: 1,
+                child: ColoredBox(color: fg.divider),
               ),
-            AnimatedSize(
-              duration: const Duration(milliseconds: 300),
-              curve: const Cubic(0.2, 0.8, 0.2, 1),
-              alignment: Alignment.topLeft,
-              child: contentVisible && content != null
-                  ? Padding(
-                      padding: const EdgeInsets.only(
-                        left: _timelineIconColumnWidth + _timelineGap,
-                        top: 4,
-                        bottom: 8,
-                      ),
-                      child: content,
-                    )
-                  : const SizedBox.shrink(),
             ),
-          ],
-        ),
-      ],
+          AnimatedSize(
+            duration: const Duration(milliseconds: 300),
+            curve: const Cubic(0.2, 0.8, 0.2, 1),
+            alignment: Alignment.topLeft,
+            child: contentVisible && content != null
+                ? Padding(
+                    padding: const EdgeInsets.only(
+                      left: _timelineIconColumnWidth + _timelineGap,
+                      top: 4,
+                      bottom: 8,
+                    ),
+                    child: content,
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ],
+      ),
+    ];
+
+    // Add extra top padding for sub-agents (not the first one) to create visual separation
+    return Padding(
+      padding: EdgeInsets.only(top: isSubAgent && !isFirst ? 8 : 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: columnChildren,
+      ),
     );
   }
 }
@@ -3924,7 +4313,9 @@ class _ChainOfThoughtToolStep extends StatefulWidget {
 
 class _ChainOfThoughtToolStepState extends State<_ChainOfThoughtToolStep> {
   bool get _isAskUser => widget.part.toolName == LocalToolNames.askUser;
+  bool get _isSubAgent => widget.part.toolName.startsWith('subagent_');
   bool? _askUserExpanded;
+  bool? _subAgentExpanded;
 
   bool get _askUserAnswered =>
       widget.part.content?.trim().isNotEmpty == true && !widget.part.loading;
@@ -3938,6 +4329,10 @@ class _ChainOfThoughtToolStepState extends State<_ChainOfThoughtToolStep> {
     if (_isAskUser && !wasAnswered && _askUserAnswered) {
       _askUserExpanded = true;
     }
+    // Auto-collapse sub-agent when it finishes loading
+    if (_isSubAgent && oldWidget.part.loading && !widget.part.loading) {
+      _subAgentExpanded = false;
+    }
   }
 
   IconData _iconFor(String name, Map<String, dynamic> args) {
@@ -3950,7 +4345,13 @@ class _ChainOfThoughtToolStepState extends State<_ChainOfThoughtToolStep> {
     Map<String, dynamic> args, {
     required bool isResult,
   }) {
-    return _toolTitleFor(context, name, args, isResult: isResult);
+    return _toolTitleFor(
+      context,
+      name,
+      args,
+      isResult: isResult,
+      metadata: widget.part.metadata,
+    );
   }
 
   String _argsSummary(Map<String, dynamic> args) {
@@ -4047,21 +4448,50 @@ class _ChainOfThoughtToolStepState extends State<_ChainOfThoughtToolStep> {
       widget.part.arguments,
       isResult: !widget.part.loading && !isPendingApproval,
     );
+
+    // For sub-agents, extract elapsed time from metadata
+    final elapsedMs = _isSubAgent
+        ? (widget.part.metadata?['elapsedMs'] as int?)
+        : null;
+    final elapsedText = elapsedMs != null
+        ? ' • ${(elapsedMs / 1000).toStringAsFixed(1)}s'
+        : '';
+
     final label = _Shimmer(
       enabled: widget.part.loading && !_isAskUser,
-      child: Text(
-        title,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontSize: 13,
-          fontWeight: AppFontWeights.semibold,
-          color: fg.strong,
-        ),
+      child: Row(
+        children: [
+          Flexible(
+            child: Text(
+              title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: AppFontWeights.semibold,
+                color: fg.strong,
+              ),
+            ),
+          ),
+          if (_isSubAgent && elapsedText.isNotEmpty && !widget.part.loading) ...[
+            const SizedBox(width: 4),
+            Text(
+              elapsedText,
+              style: TextStyle(
+                fontSize: 11,
+                color: fg.muted,
+              ),
+            ),
+          ],
+        ],
       ),
     );
 
     final (cleanText, _) = _parseMcpImagePaths(widget.part.content);
+    final bool isSubAgent = widget.part.toolName.startsWith('subagent_');
+
+    // For sub-agent tools, render the full conversation inline instead of
+    // a summary text. The content is always visible (no need to click).
     final String summaryText = approvalRequest != null
         ? _argsSummary(approvalRequest.arguments)
         : cleanText.isNotEmpty
@@ -4073,10 +4503,17 @@ class _ChainOfThoughtToolStepState extends State<_ChainOfThoughtToolStep> {
               .toString();
     final bool shouldShowSummary = settings.showToolResultSummary;
     final askUserExpanded = _askUserExpanded ?? true;
+    final subAgentExpanded = _subAgentExpanded ?? true;
     final ttsText = widget.part.toolName == LocalToolNames.textToSpeech
         ? _textToSpeechToolText(widget.part.arguments)
         : '';
-    final Widget? content = _isAskUser
+    final Widget? content = isSubAgent
+        ? SubAgentInlineConversation(
+            metadata: widget.part.metadata,
+            loading: widget.part.loading,
+            task: (widget.part.arguments['task'] ?? '').toString().trim(),
+          )
+        : _isAskUser
         ? _AskUserInlineBody(
             part: widget.part,
             compact: true,
@@ -4140,11 +4577,19 @@ class _ChainOfThoughtToolStepState extends State<_ChainOfThoughtToolStep> {
       label: label,
       isFirst: widget.isFirst,
       isLast: widget.isLast,
-      onTap: _isAskUser
+      onTap: isSubAgent
+          ? () => setState(() => _subAgentExpanded = !subAgentExpanded)
+          : _isAskUser
           ? () => setState(() => _askUserExpanded = !askUserExpanded)
           : () => _showDetail(context),
       extra: extra,
-      indicator: _isAskUser
+      indicator: isSubAgent
+          ? Icon(
+              subAgentExpanded ? Lucide.ChevronUp : Lucide.ChevronDown,
+              size: 16,
+              color: fg.muted,
+            )
+          : _isAskUser
           ? Icon(
               askUserExpanded ? Lucide.ChevronUp : Lucide.ChevronDown,
               size: 16,
@@ -4152,7 +4597,10 @@ class _ChainOfThoughtToolStepState extends State<_ChainOfThoughtToolStep> {
             )
           : Icon(Lucide.ChevronRight, size: 16, color: fg.muted),
       content: content,
-      contentVisible: content != null && (!_isAskUser || askUserExpanded),
+      contentVisible: isSubAgent
+          ? content != null && subAgentExpanded
+          : content != null && (!_isAskUser || askUserExpanded),
+      isSubAgent: isSubAgent,
     );
   }
 }
@@ -4242,7 +4690,13 @@ class _ToolCallItemState extends State<_ToolCallItem> {
     Map<String, dynamic> args, {
     required bool isResult,
   }) {
-    return _toolTitleFor(context, name, args, isResult: isResult);
+    return _toolTitleFor(
+      context,
+      name,
+      args,
+      isResult: isResult,
+      metadata: widget.part.metadata,
+    );
   }
 
   /// Build a short argument summary for display in the approval card.

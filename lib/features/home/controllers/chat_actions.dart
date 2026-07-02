@@ -559,6 +559,11 @@ class ChatActions {
             modelId: modelId,
             approvalService: approvalService,
             askUserService: askUserService,
+            subAgentContext: generationController.createRootSubAgentContext(
+              assistant,
+              conversation.id,
+              assistantMessage.id,
+            ),
           );
 
       // Build user image paths
@@ -754,6 +759,11 @@ class ChatActions {
           modelId: modelId,
           approvalService: regenApprovalService,
           askUserService: regenAskUserService,
+          subAgentContext: generationController.createRootSubAgentContext(
+            assistant,
+            conversation.id,
+            assistantMessage.id,
+          ),
         );
 
     // Build user image paths
@@ -861,6 +871,11 @@ class ChatActions {
             modelId: modelId,
             approvalService: approvalService,
             askUserService: askUserService,
+            subAgentContext: generationController.createRootSubAgentContext(
+              assistant,
+              conversation.id,
+              streamingMessage.id,
+            ),
           );
 
       final userImagePaths = messageGenerationService.buildUserImagePaths(
@@ -924,6 +939,8 @@ class ChatActions {
     final sub = _conversationStreams.remove(cid);
     await sub?.cancel();
     ChatApiService.cancelRequest(cid);
+    // Cancel all active sub-agent streams for this conversation
+    generationController.subAgentCancellationRegistry.cancelAllForParent(cid);
 
     // Find the latest assistant streaming message within current conversation and mark it finished
     ChatMessage? streaming;
