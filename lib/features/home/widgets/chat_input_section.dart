@@ -66,6 +66,10 @@ class ChatInputSection extends StatelessWidget {
     this.conversationId,
     this.sendButtonTooltip,
     this.backgroundImageActive = false,
+    this.currentContextTokens,
+    this.maxContextTokens,
+    this.inputTokens = 0,
+    this.outputTokens = 0,
   });
 
   final GlobalKey inputBarKey;
@@ -108,6 +112,10 @@ class ChatInputSection extends StatelessWidget {
   final String? conversationId;
   final String? sendButtonTooltip;
   final bool backgroundImageActive;
+  final int? currentContextTokens;
+  final int? maxContextTokens;
+  final int inputTokens;
+  final int outputTokens;
 
   @override
   Widget build(BuildContext context) {
@@ -208,6 +216,10 @@ class ChatInputSection extends StatelessWidget {
       onClearContext: isTablet ? onClearContext : null,
       onCompressContext: isTablet ? onCompressContext : null,
       backgroundImageActive: backgroundImageActive,
+      currentContextTokens: currentContextTokens,
+      maxContextTokens: maxContextTokens,
+      inputTokens: inputTokens,
+      outputTokens: outputTokens,
       inputBackgroundOpacityLight: settings.chatInputBackgroundOpacityLight,
       inputBackgroundOpacityDark: settings.chatInputBackgroundOpacityDark,
     );

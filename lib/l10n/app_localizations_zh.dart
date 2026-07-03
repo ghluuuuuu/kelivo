@@ -5360,6 +5360,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String debugPageManyMessagesSeedText(String role, int index) {
     return '$role 消息 #$index：快速随机调试样例，用于测试列表渲染、滚动稳定性、消息分组和会话历史性能。';
   }
+
+  @override
+  String get contextProgressInput => '输入';
+
+  @override
+  String get contextProgressOutput => '输出';
+
+  @override
+  String get contextProgressTotal => '总上下文';
+
+  @override
+  String get contextProgressMax => '最大上下文';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -10708,6 +10720,18 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String debugPageManyMessagesSeedText(String role, int index) {
     return '$role 消息 #$index：快速随机调试样例，用于测试列表渲染、滚动稳定性、消息分组和会话历史性能。';
   }
+
+  @override
+  String get contextProgressInput => '输入';
+
+  @override
+  String get contextProgressOutput => '输出';
+
+  @override
+  String get contextProgressTotal => '总上下文';
+
+  @override
+  String get contextProgressMax => '最大上下文';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -16056,4 +16080,16 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String debugPageManyMessagesSeedText(String role, int index) {
     return '$role 訊息 #$index：快速隨機調試樣例，用於測試列表渲染、捲動穩定性、訊息分組和會話歷史效能。';
   }
+
+  @override
+  String get contextProgressInput => '輸入';
+
+  @override
+  String get contextProgressOutput => '輸出';
+
+  @override
+  String get contextProgressTotal => '總上下文';
+
+  @override
+  String get contextProgressMax => '最大上下文';
 }

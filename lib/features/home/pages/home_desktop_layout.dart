@@ -665,7 +665,7 @@ class DesktopBackgroundLayer extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          ColoredBox(color: cs.surface),
+          const ColoredBox(color: Colors.transparent),
           if (bg != null) Opacity(opacity: 0.9, child: bg),
           DecoratedBox(
             decoration: BoxDecoration(

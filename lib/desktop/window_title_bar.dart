@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
-import 'package:provider/provider.dart';
-import '../core/providers/settings_provider.dart';
+import '../shared/widgets/desktop_mica_panel.dart';
 
 /// A custom Windows title bar implemented in Flutter.
 ///
@@ -52,23 +51,17 @@ class _WindowTitleBarState extends State<WindowTitleBar> with WindowListener {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final brightness = Theme.of(context).brightness;
-    final sp = context.watch<SettingsProvider>();
     final isDark = brightness == Brightness.dark;
-    final Color bg = sp.usePureBackground
-        ? (isDark ? Colors.black : Colors.white)
-        : cs.surfaceContainerHighest;
-    return Container(
+    return DesktopMicaPanel(
       height: 40,
-      decoration: BoxDecoration(
-        color: bg,
-        // border: Border(
-        //   bottom: BorderSide(
-        //     color: cs.outlineVariant.withOpacity(0.25),
-        //     width: 0.5,
-        //   ),
-        // ),
+      border: Border(
+        bottom: BorderSide(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.00)
+              : Colors.black.withValues(alpha: 0.00),
+          width: 0,
+        ),
       ),
       child: Row(
         children: [

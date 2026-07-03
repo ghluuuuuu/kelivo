@@ -57,6 +57,7 @@ import '../widgets/chat_selection_delete_bar.dart';
 import '../widgets/chat_selection_export_bar.dart';
 import '../widgets/user_message_edit_overlay.dart';
 import '../utils/model_display_helper.dart';
+import '../../../core/services/api/chat_api_service.dart';
 import '../utils/chat_layout_constants.dart';
 import '../controllers/home_page_controller.dart';
 import '../controllers/home_view_model.dart';
@@ -1052,7 +1053,7 @@ class _HomePageState extends State<HomePage>
       child: Stack(
         fit: StackFit.expand,
         children: [
-          ColoredBox(color: cs.surface),
+          const ColoredBox(color: Colors.transparent),
           if (bg != null) Opacity(opacity: 0.9, child: bg),
           DecoratedBox(
             decoration: BoxDecoration(
@@ -1201,6 +1202,34 @@ class _HomePageState extends State<HomePage>
   }
 
   Widget _buildChatInputBar(BuildContext context, {required bool isTablet}) {
+    // Compute cumulative token usage across all assistant messages
+    final messages = _controller.messages;
+    int totalInputTokens = 0;
+    int totalOutputTokens = 0;
+    for (final m in messages) {
+      if (m.role == 'assistant') {
+        totalInputTokens += m.promptTokens ?? 0;
+        totalOutputTokens += m.completionTokens ?? 0;
+      }
+    }
+    final int currentContextTokens = totalInputTokens + totalOutputTokens;
+
+    // Resolve max context tokens from assistant + model config
+    final settings = context.read<SettingsProvider>();
+    final ap = context.read<AssistantProvider>();
+    final assistant = ap.currentAssistant;
+    final pk = assistant?.chatModelProvider ?? settings.currentModelProvider;
+    final mid = assistant?.chatModelId ?? settings.currentModelId;
+    int? maxContextTokens;
+    if (pk != null && mid != null) {
+      final cfg = settings.getProviderConfig(pk);
+      maxContextTokens = ChatApiService.resolveMaxContextTokens(
+        assistantMaxContextTokens: assistant?.maxContextTokens,
+        cfg: cfg,
+        modelId: mid,
+      );
+    }
+
     return ChatInputSection(
       inputBarKey: _inputBarKey,
       inputFocus: _inputFocus,
@@ -1291,6 +1320,10 @@ class _HomePageState extends State<HomePage>
       onClearContext: _controller.clearContext,
       onCompressContext: _handleDesktopCompressContext,
       backgroundImageActive: _assistantBackgroundActive(context),
+      currentContextTokens: currentContextTokens,
+      maxContextTokens: maxContextTokens,
+      inputTokens: totalInputTokens,
+      outputTokens: totalOutputTokens,
     );
   }
 

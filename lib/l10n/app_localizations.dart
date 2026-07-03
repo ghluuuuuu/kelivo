@@ -10267,6 +10267,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{role} message #{index}: quick random debug sample for testing list rendering, scrolling stability, message grouping, and conversation history performance.'**
   String debugPageManyMessagesSeedText(String role, int index);
+
+  /// No description provided for @contextProgressInput.
+  ///
+  /// In en, this message translates to:
+  /// **'Input'**
+  String get contextProgressInput;
+
+  /// No description provided for @contextProgressOutput.
+  ///
+  /// In en, this message translates to:
+  /// **'Output'**
+  String get contextProgressOutput;
+
+  /// No description provided for @contextProgressTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'Total Context'**
+  String get contextProgressTotal;
+
+  /// No description provided for @contextProgressMax.
+  ///
+  /// In en, this message translates to:
+  /// **'Max Context'**
+  String get contextProgressMax;
 }
 
 class _AppLocalizationsDelegate

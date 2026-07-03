@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart'
     show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
+import 'package:flutter_acrylic/window.dart';
+import 'package:flutter_acrylic/window_effect.dart';
 
 import 'window_size_manager.dart';
 import 'dart:async';
@@ -54,7 +56,7 @@ class DesktopWindowController with WindowListener {
     final savedPos = await _sizeMgr.getPosition();
     final wasMax = await _sizeMgr.getWindowMaximized();
 
-    if (defaultTargetPlatform == TargetPlatform.windows){
+    if (defaultTargetPlatform == TargetPlatform.windows) {
       await windowManager.setTitleBarStyle(TitleBarStyle.hidden);
       doWhenWindowReady(() async {
         appWindow.minSize = options.minimumSize;
@@ -69,7 +71,13 @@ class DesktopWindowController with WindowListener {
         /// from a maximized state.
         if (wasMax) {
           appWindow.maximize();
+        } else {
+          appWindow.show();
         }
+
+        await Window.setEffect(effect: WindowEffect.acrylic,
+  color: Color.fromARGB(179, 255, 255, 255),dark: true
+);
       });
     } else {
       await windowManager.waitUntilReadyToShow(options, () async {

@@ -2391,5 +2391,9 @@
         "type": "int"
       }
     }
-  }
+  },
+  "contextProgressInput": "Input",
+  "contextProgressOutput": "Output",
+  "contextProgressTotal": "Total Context",
+  "contextProgressMax": "Max Context"
 }

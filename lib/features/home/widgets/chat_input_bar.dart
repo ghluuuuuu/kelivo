@@ -28,6 +28,7 @@ import '../../../utils/app_directories.dart';
 import 'package:super_clipboard/super_clipboard.dart';
 import '../../../desktop/desktop_context_menu.dart';
 import 'package:Kelivo/theme/app_font_weights.dart';
+import 'context_progress_indicator.dart';
 
 class ChatInputBarController {
   _ChatInputBarState? _state;
@@ -97,6 +98,10 @@ class ChatInputBar extends StatefulWidget {
     this.conversationId,
     this.sendButtonTooltip,
     this.backgroundImageActive = false,
+    this.currentContextTokens,
+    this.maxContextTokens,
+    this.inputTokens = 0,
+    this.outputTokens = 0,
     this.inputBackgroundOpacityLight =
         SettingsProvider.defaultChatInputBackgroundOpacityLight,
     this.inputBackgroundOpacityDark =
@@ -148,6 +153,10 @@ class ChatInputBar extends StatefulWidget {
   final String? conversationId;
   final String? sendButtonTooltip;
   final bool backgroundImageActive;
+  final int? currentContextTokens;
+  final int? maxContextTokens;
+  final int inputTokens;
+  final int outputTokens;
   final double inputBackgroundOpacityLight;
   final double inputBackgroundOpacityDark;
 
@@ -1985,6 +1994,17 @@ class _ChatInputBarState extends State<ChatInputBar>
                                         ),
                                       ),
                                       const SizedBox(width: 8),
+                                    ],
+                                    if (widget.maxContextTokens != null &&
+                                        widget.maxContextTokens! > 0) ...[
+                                      ContextProgressIndicator(
+                                        currentTokens:
+                                            widget.currentContextTokens ?? 0,
+                                        maxTokens: widget.maxContextTokens!,
+                                        inputTokens: widget.inputTokens,
+                                        outputTokens: widget.outputTokens,
+                                      ),
+                                      const SizedBox(width: 6),
                                     ],
                                     _CompactSendButton(
                                       enabled:

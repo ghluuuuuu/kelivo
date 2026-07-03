@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:Kelivo/theme/app_font_weights.dart';
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, TargetPlatform;
 import 'desktop_nav_rail.dart';
@@ -8,7 +7,6 @@ import 'window_title_bar.dart';
 import 'desktop_settings_page.dart';
 import 'desktop_translate_page.dart';
 import '../features/settings/pages/storage_space_page.dart';
-import '../l10n/app_localizations.dart';
 import 'package:window_manager/window_manager.dart';
 import 'dart:async';
 import 'hotkeys/hotkey_event_bus.dart';
@@ -214,24 +212,27 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
             Expanded(
               // Keep all pages alive so ongoing chat streams are not canceled
               // when switching tabs (Chat/Translate/Settings) on desktop.
-              child: IndexedStack(
-                index: _tabIndex,
-                children: [
-                  // Chat page remains mounted
-                  const DesktopChatPage(),
-                  // Translate page remains mounted
-                  const DesktopTranslatePage(key: ValueKey('translate_page')),
-                  _storageVisited
-                      ? const StorageSpacePage(
-                          key: ValueKey('storage_space_page'),
-                          embedded: true,
-                        )
-                      : const SizedBox.shrink(),
-                  DesktopSettingsPage(
-                    key: const ValueKey('settings_page'),
-                    initialProviderKey: widget.initialProviderKey,
-                  ),
-                ],
+              child: ColoredBox(
+                color: Theme.of(context).colorScheme.surface,
+                child: IndexedStack(
+                  index: _tabIndex,
+                  children: [
+                    // Chat page remains mounted
+                    const DesktopChatPage(),
+                    // Translate page remains mounted
+                    const DesktopTranslatePage(key: ValueKey('translate_page')),
+                    _storageVisited
+                        ? const StorageSpacePage(
+                            key: ValueKey('storage_space_page'),
+                            embedded: true,
+                          )
+                        : const SizedBox.shrink(),
+                    DesktopSettingsPage(
+                      key: const ValueKey('settings_page'),
+                      initialProviderKey: widget.initialProviderKey,
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
@@ -241,12 +242,7 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
         final content = isWindows
             ? Column(
                 children: [
-                  WindowTitleBar(
-                    leftChildren: [
-                      SizedBox(width: DesktopNavRail.width / 2 - 8 - 6 - 12),
-                      const _TitleBarLeading(),
-                    ],
-                  ),
+                  const WindowTitleBar(),
                   Expanded(
                     child: Stack(
                       children: [
@@ -298,36 +294,3 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
 
 // No extra router/shim; we import DesktopSettingsPage directly above.
 
-class _TitleBarLeading extends StatelessWidget {
-  const _TitleBarLeading();
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final cs = Theme.of(context).colorScheme;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        // App icon
-        Image.asset(
-          'assets/icons/kelivo.png',
-          width: 16,
-          height: 16,
-          filterQuality: FilterQuality.medium,
-        ),
-        const SizedBox(width: 8),
-        // App name
-        Text(
-          l10n.aboutPageAppName,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: AppFontWeights.semibold,
-            color: cs.onSurface.withValues(alpha: 0.8),
-            // Avoid accidental underline when not under a Material ancestor in edge cases
-            decoration: TextDecoration.none,
-          ),
-        ),
-      ],
-    );
-  }
-}

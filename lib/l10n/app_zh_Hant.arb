@@ -1965,5 +1965,9 @@
         "type": "int"
       }
     }
-  }
+  },
+  "contextProgressInput": "輸入",
+  "contextProgressOutput": "輸出",
+  "contextProgressTotal": "總上下文",
+  "contextProgressMax": "最大上下文"
 }

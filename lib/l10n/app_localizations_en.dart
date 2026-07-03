@@ -5578,4 +5578,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String debugPageManyMessagesSeedText(String role, int index) {
     return '$role message #$index: quick random debug sample for testing list rendering, scrolling stability, message grouping, and conversation history performance.';
   }
+
+  @override
+  String get contextProgressInput => 'Input';
+
+  @override
+  String get contextProgressOutput => 'Output';
+
+  @override
+  String get contextProgressTotal => 'Total Context';
+
+  @override
+  String get contextProgressMax => 'Max Context';
 }

@@ -32,7 +32,6 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:animations/animations.dart';
 import '../../../utils/sandbox_path_resolver.dart';
 import '../../../utils/avatar_cache.dart';
-import 'dart:ui' as ui;
 import '../../../shared/widgets/ios_tactile.dart';
 import '../../../core/services/haptics.dart';
 import '../../../desktop/desktop_context_menu.dart';
@@ -2229,14 +2228,9 @@ class _SideDrawerState extends State<SideDrawer> with TickerProviderStateMixin {
     );
 
     if (widget.embedded) {
-      return ClipRect(
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 6, sigmaY: 6),
-          child: Material(
-            color: cs.surface.withValues(alpha: 0.60),
-            child: SizedBox(width: widget.embeddedWidth ?? 300, child: inner),
-          ),
-        ),
+      return Material(
+        color: Colors.transparent,
+        child: SizedBox(width: widget.embeddedWidth ?? 300, child: inner),
       );
     }
 

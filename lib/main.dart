@@ -9,6 +9,8 @@ import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 import 'desktop/desktop_window_controller.dart';
 import 'desktop/desktop_tray_controller.dart';
+import 'package:flutter_acrylic/window.dart';
+import 'package:flutter_acrylic/window_effect.dart';
 // import 'package:logging/logging.dart' as logging;
 // Theme is now managed in SettingsProvider
 import 'theme/theme_factory.dart';
@@ -97,6 +99,8 @@ Future<void> _initDesktopWindow() async {
   if (kIsWeb) return;
   try {
     if (defaultTargetPlatform == TargetPlatform.windows) {
+      await Window.initialize();
+      await Window.hideWindowControls();
       await windowManager.ensureInitialized();
       await windowManager.setTitleBarStyle(TitleBarStyle.hidden);
     }

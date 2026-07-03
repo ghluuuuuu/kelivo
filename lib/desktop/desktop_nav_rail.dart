@@ -9,6 +9,7 @@ import 'user_profile_dialog.dart';
 import '../icons/lucide_adapter.dart' as lucide;
 import '../utils/sandbox_path_resolver.dart';
 import '../theme/app_font_weights.dart';
+import '../shared/widgets/desktop_mica_panel.dart';
 
 /// A compact left rail for desktop with avatar, primary actions, and bottom system toggles.
 class DesktopNavRail extends StatelessWidget {
@@ -45,9 +46,17 @@ class DesktopNavRail extends StatelessWidget {
     final isStorageActive = activeIndex == 2;
     final isSettingsActive = activeIndex == 3;
 
-    return Container(
+    return DesktopMicaPanel(
       width: width,
-      color: Theme.of(context).scaffoldBackgroundColor,
+      border: Border(
+        right: BorderSide(
+          color: Theme.of(context).brightness == Brightness.dark
+              ? Colors.white.withValues(alpha: 0.00)
+              : Colors.black.withValues(alpha: 0.00),
+          width: 0,
+        ),
+      ),
+      padding: const EdgeInsets.only(top: 0),
       child: Column(
         children: [
           SizedBox(height: topGap),
