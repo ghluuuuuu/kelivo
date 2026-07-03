@@ -585,6 +585,105 @@ class AssistantProvider extends ChangeNotifier {
     notifyListeners();
     await _persist();
   }
+
+  /// Reorder sub-agents within a parent assistant's subAgentIds list.
+  Future<void> reorderSubAgents({
+    required String parentId,
+    required int oldIndex,
+    required int newIndex,
+  }) async {
+    if (oldIndex == newIndex) return;
+    final idx = _assistants.indexWhere((a) => a.id == parentId);
+    if (idx == -1) return;
+    final parent = _assistants[idx];
+    if (oldIndex < 0 || oldIndex >= parent.subAgentIds.length) return;
+    if (newIndex < 0 || newIndex >= parent.subAgentIds.length) return;
+
+    final subIds = List<String>.of(parent.subAgentIds);
+    final moved = subIds.removeAt(oldIndex);
+    subIds.insert(newIndex, moved);
+
+    _assistants[idx] = parent.copyWith(subAgentIds: subIds);
+    notifyListeners();
+    await _persist();
+  }
+
+  /// Reorder root assistants, moving all of their sub-agents together.
+  /// When building subsetIds, only include root assistants (not sub-agents).
+  Future<void> reorderRootAssistantsWithin({
+    required List<String> allSubsetIds,
+    required int oldIndex,
+    required int newIndex,
+  }) async {
+    if (oldIndex == newIndex) return;
+    if (allSubsetIds.isEmpty) return;
+
+    // Build map for quick lookup
+    final idSet = allSubsetIds.toSet();
+    final assistantMap = {for (final a in _assistants) a.id: a};
+
+    // Find all sub-agent IDs in this subset
+    final subAgentIds = <String>{};
+    for (final a in _assistants) {
+      if (idSet.contains(a.id)) {
+        for (final subId in a.subAgentIds) {
+          if (idSet.contains(subId)) {
+            subAgentIds.add(subId);
+          }
+        }
+      }
+    }
+
+    // Get root assistants in current order from master list
+    final rootsInOrder = <String>[];
+    for (final a in _assistants) {
+      if (idSet.contains(a.id) && !subAgentIds.contains(a.id)) {
+        rootsInOrder.add(a.id);
+      }
+    }
+
+    if (oldIndex < 0 || oldIndex >= rootsInOrder.length) return;
+    if (newIndex < 0 || newIndex >= rootsInOrder.length) return;
+
+    // Reorder the roots
+    final movedRootId = rootsInOrder.removeAt(oldIndex);
+    rootsInOrder.insert(newIndex, movedRootId);
+
+    // Now rebuild the master list
+    final merged = <Assistant>[];
+
+    // Iterate through original list
+    for (int i = 0; i < _assistants.length; i++) {
+      final a = _assistants[i];
+      if (!idSet.contains(a.id)) {
+        // Keep non-subset assistants
+        merged.add(a);
+      } else if (!subAgentIds.contains(a.id)) {
+        // This is a position where a root was - replace with our ordered roots
+        // and their sub-agents
+        if (rootsInOrder.isNotEmpty) {
+          final rootId = rootsInOrder.removeAt(0);
+          final root = assistantMap[rootId]!;
+          merged.add(root);
+          // Add its sub-agents
+          for (final subId in root.subAgentIds) {
+            final sub = assistantMap[subId];
+            if (sub != null && idSet.contains(subId)) {
+              merged.add(sub);
+            }
+          }
+        }
+      }
+      // Skip sub-agents - they'll be added with their parent
+    }
+
+    _assistants
+      ..clear()
+      ..addAll(merged);
+
+    notifyListeners();
+    await _persist();
+  }
 }
 
 class _AssistantDecodeResult {

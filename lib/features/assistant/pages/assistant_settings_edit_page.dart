@@ -82,7 +82,18 @@ List<_AssistantEditTabSpec> _assistantEditTabSpecs(
   String assistantId,
 ) {
   final l10n = AppLocalizations.of(context)!;
-  return [
+  final ap = context.read<AssistantProvider>();
+
+  // Check if this assistant is already a sub-agent of any other assistant
+  bool isSubAgentOfOthers = false;
+  for (final other in ap.assistants) {
+    if (other.id != assistantId && other.subAgentIds.contains(assistantId)) {
+      isSubAgentOfOthers = true;
+      break;
+    }
+  }
+
+  final tabs = <_AssistantEditTabSpec>[
     _AssistantEditTabSpec(
       id: assistantEditTabBasic,
       label: l10n.assistantEditPageBasicTab,
@@ -113,12 +124,13 @@ List<_AssistantEditTabSpec> _assistantEditTabSpecs(
       icon: Lucide.Terminal,
       child: _McpTab(assistantId: assistantId),
     ),
-    _AssistantEditTabSpec(
-      id: assistantEditTabSubAgents,
-      label: l10n.assistantEditPageSubAgentsTab,
-      icon: Lucide.Users,
-      child: _SubAgentsTab(assistantId: assistantId),
-    ),
+    if (!isSubAgentOfOthers)
+      _AssistantEditTabSpec(
+        id: assistantEditTabSubAgents,
+        label: l10n.assistantEditPageSubAgentsTab,
+        icon: Lucide.Users,
+        child: _SubAgentsTab(assistantId: assistantId),
+      ),
     _AssistantEditTabSpec(
       id: assistantEditTabQuickPhrase,
       label: l10n.assistantEditPageQuickPhraseTab,
@@ -138,6 +150,8 @@ List<_AssistantEditTabSpec> _assistantEditTabSpecs(
       child: AssistantRegexTab(assistantId: assistantId),
     ),
   ];
+
+  return tabs;
 }
 
 List<_AssistantEditTabSpec> _orderedAssistantEditTabs(
@@ -1527,9 +1541,24 @@ class _DesktopAssistantDialogShellState
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final a = context.watch<AssistantProvider>().getById(widget.assistantId);
+    final ap = context.watch<AssistantProvider>();
+    final a = ap.getById(widget.assistantId);
     final name =
         a?.name ?? AppLocalizations.of(context)!.assistantEditPageTitle;
+
+    // Check if this assistant is already a sub-agent of any other assistant
+    bool isSubAgentOfOthers = false;
+    for (final other in ap.assistants) {
+      if (other.id != widget.assistantId && other.subAgentIds.contains(widget.assistantId)) {
+        isSubAgentOfOthers = true;
+        break;
+      }
+    }
+
+    // If current menu is subAgents but it's no longer available, switch to basic
+    if (isSubAgentOfOthers && _menu == _AssistantDesktopMenu.subAgents) {
+      _menu = _AssistantDesktopMenu.basic;
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1572,6 +1601,7 @@ class _DesktopAssistantDialogShellState
               _DesktopAssistantMenu(
                 selected: _menu,
                 onSelect: (m) => setState(() => _menu = m),
+                assistantId: widget.assistantId,
               ),
               VerticalDivider(
                 width: 1,
@@ -1622,9 +1652,10 @@ class _DesktopAssistantDialogShellState
 }
 
 class _DesktopAssistantMenu extends StatefulWidget {
-  const _DesktopAssistantMenu({required this.selected, required this.onSelect});
+  const _DesktopAssistantMenu({required this.selected, required this.onSelect, required this.assistantId});
   final _AssistantDesktopMenu selected;
   final ValueChanged<_AssistantDesktopMenu> onSelect;
+  final String assistantId;
   @override
   State<_DesktopAssistantMenu> createState() => _DesktopAssistantMenuState();
 }
@@ -1636,13 +1667,25 @@ class _DesktopAssistantMenuState extends State<_DesktopAssistantMenu> {
     final l10n = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final ap = context.watch<AssistantProvider>();
+
+    // Check if this assistant is already a sub-agent of any other assistant
+    bool isSubAgentOfOthers = false;
+    for (final other in ap.assistants) {
+      if (other.id != widget.assistantId && other.subAgentIds.contains(widget.assistantId)) {
+        isSubAgentOfOthers = true;
+        break;
+      }
+    }
+
     final items = <(_AssistantDesktopMenu, String)>[
       (_AssistantDesktopMenu.basic, l10n.assistantEditPageBasicTab),
       (_AssistantDesktopMenu.prompts, l10n.assistantEditPagePromptsTab),
       (_AssistantDesktopMenu.memory, l10n.assistantEditPageMemoryTab),
       (_AssistantDesktopMenu.localTools, l10n.assistantEditPageLocalToolsTab),
       (_AssistantDesktopMenu.mcp, l10n.assistantEditPageMcpTab),
-      (_AssistantDesktopMenu.subAgents, l10n.assistantEditPageSubAgentsTab),
+      if (!isSubAgentOfOthers)
+        (_AssistantDesktopMenu.subAgents, l10n.assistantEditPageSubAgentsTab),
       (_AssistantDesktopMenu.quick, l10n.assistantEditPageQuickPhraseTab),
       (_AssistantDesktopMenu.custom, l10n.assistantEditPageCustomTab),
       (_AssistantDesktopMenu.regex, l10n.assistantEditPageRegexTab),

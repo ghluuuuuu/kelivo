@@ -4316,6 +4316,7 @@ class _ChainOfThoughtToolStepState extends State<_ChainOfThoughtToolStep> {
   bool get _isSubAgent => widget.part.toolName.startsWith('subagent_');
   bool? _askUserExpanded;
   bool? _subAgentExpanded;
+  bool _hasUserToggledSubAgent = false;
 
   bool get _askUserAnswered =>
       widget.part.content?.trim().isNotEmpty == true && !widget.part.loading;
@@ -4329,9 +4330,12 @@ class _ChainOfThoughtToolStepState extends State<_ChainOfThoughtToolStep> {
     if (_isAskUser && !wasAnswered && _askUserAnswered) {
       _askUserExpanded = true;
     }
-    // Auto-collapse sub-agent when it finishes loading
-    if (_isSubAgent && oldWidget.part.loading && !widget.part.loading) {
-      _subAgentExpanded = false;
+    // Auto-collapse sub-agent when it finishes loading,
+    // ONLY if the user hasn't manually toggled it before
+    if (_isSubAgent && oldWidget.part.loading && !widget.part.loading && !_hasUserToggledSubAgent) {
+      setState(() {
+        _subAgentExpanded = false;
+      });
     }
   }
 
@@ -4503,7 +4507,7 @@ class _ChainOfThoughtToolStepState extends State<_ChainOfThoughtToolStep> {
               .toString();
     final bool shouldShowSummary = settings.showToolResultSummary;
     final askUserExpanded = _askUserExpanded ?? true;
-    final subAgentExpanded = _subAgentExpanded ?? true;
+    final subAgentExpanded = _subAgentExpanded ?? widget.part.loading;
     final ttsText = widget.part.toolName == LocalToolNames.textToSpeech
         ? _textToSpeechToolText(widget.part.arguments)
         : '';
@@ -4578,7 +4582,12 @@ class _ChainOfThoughtToolStepState extends State<_ChainOfThoughtToolStep> {
       isFirst: widget.isFirst,
       isLast: widget.isLast,
       onTap: isSubAgent
-          ? () => setState(() => _subAgentExpanded = !subAgentExpanded)
+          ? () {
+              setState(() {
+                _hasUserToggledSubAgent = true;
+                _subAgentExpanded = !subAgentExpanded;
+              });
+            }
           : _isAskUser
           ? () => setState(() => _askUserExpanded = !askUserExpanded)
           : () => _showDetail(context),

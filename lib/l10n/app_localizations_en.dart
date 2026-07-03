@@ -1382,6 +1382,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get subAgentsNoCandidatesMessage => 'No other assistants available';
 
   @override
+  String get subAgentAlreadyBound => 'Already bound by another assistant';
+
+  @override
   String get subAgentCardShowConversation => 'Show sub-agent conversation';
 
   @override

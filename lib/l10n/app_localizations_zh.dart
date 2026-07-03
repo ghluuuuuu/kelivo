@@ -1327,10 +1327,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get subAgentsSheetTitle => '子助手';
 
   @override
-  String get subAgentsSheetSubtitle => '此助手可通过 function calling 委派任务的助手';
+  String get subAgentsSheetSubtitle => '此助手可以委派任务的助手';
 
   @override
   String get subAgentsNoCandidatesMessage => '没有其他可用助手';
+
+  @override
+  String get subAgentAlreadyBound => '已被其他助手绑定';
 
   @override
   String get subAgentCardShowConversation => '展开子助手对话';
@@ -6669,10 +6672,13 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get subAgentsSheetTitle => '子助手';
 
   @override
-  String get subAgentsSheetSubtitle => '此助手可通过 function calling 委派任务的助手';
+  String get subAgentsSheetSubtitle => '此助手可以委派任务的助手';
 
   @override
   String get subAgentsNoCandidatesMessage => '没有其他可用助手';
+
+  @override
+  String get subAgentAlreadyBound => '已被其他助手绑定';
 
   @override
   String get subAgentCardShowConversation => '展开子助手对话';
@@ -12011,10 +12017,13 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get subAgentsSheetTitle => '子助手';
 
   @override
-  String get subAgentsSheetSubtitle => '此助手可透過 function calling 委派任務的助手';
+  String get subAgentsSheetSubtitle => '此助手可以委派任務的助手';
 
   @override
   String get subAgentsNoCandidatesMessage => '沒有其他可用助手';
+
+  @override
+  String get subAgentAlreadyBound => '已被其他助手綁定';
 
   @override
   String get subAgentCardShowConversation => '展開子助手對話';

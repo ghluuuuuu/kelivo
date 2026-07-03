@@ -2657,6 +2657,12 @@ abstract class AppLocalizations {
   /// **'No other assistants available'**
   String get subAgentsNoCandidatesMessage;
 
+  /// No description provided for @subAgentAlreadyBound.
+  ///
+  /// In en, this message translates to:
+  /// **'Already bound by another assistant'**
+  String get subAgentAlreadyBound;
+
   /// No description provided for @subAgentCardShowConversation.
   ///
   /// In en, this message translates to:

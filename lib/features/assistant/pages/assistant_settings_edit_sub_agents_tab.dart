@@ -12,8 +12,21 @@ class _SubAgentsTab extends StatelessWidget {
     final assistant = ap.getById(assistantId)!;
 
     final selected = assistant.subAgentIds.toSet();
+
+    // Find all assistants that are already bound as sub-agents by OTHER main assistants
+    final alreadyBoundSubAgentIds = <String>{};
+    for (final other in ap.assistants) {
+      if (other.id != assistantId) {
+        alreadyBoundSubAgentIds.addAll(other.subAgentIds);
+      }
+    }
+
     // List all OTHER assistants (exclude self to prevent self-delegation)
-    final candidates = ap.assistants.where((a) => a.id != assistantId).toList();
+    // AND exclude assistants already bound by other main assistants (unless already selected)
+    final candidates = ap.assistants
+        .where((a) => a.id != assistantId)
+        .where((a) => !alreadyBoundSubAgentIds.contains(a.id) || selected.contains(a.id))
+        .toList();
 
     Future<void> updateSelected(Set<String> ids) {
       return ap.updateAssistant(
@@ -43,7 +56,7 @@ class _SubAgentsTab extends StatelessWidget {
                           l10n.subAgentsSheetTitle,
                           style: TextStyle(
                             fontSize: 15,
-                            fontWeight: AppFontWeights.emphasis,
+                            fontWeight: AppFontWeights.semibold,
                             color: cs.onSurface,
                           ),
                         ),
@@ -104,6 +117,7 @@ class _SubAgentsTab extends StatelessWidget {
                 _SubAgentRow(
                   assistant: candidate,
                   selected: selected.contains(candidate.id),
+                  isBoundByOthers: alreadyBoundSubAgentIds.contains(candidate.id) && !selected.contains(candidate.id),
                   onChanged: (enabled) async {
                     Haptics.light();
                     final ids = selected.toSet();
@@ -127,20 +141,25 @@ class _SubAgentRow extends StatelessWidget {
   const _SubAgentRow({
     required this.assistant,
     required this.selected,
+    required this.isBoundByOthers,
     required this.onChanged,
   });
 
   final Assistant assistant;
   final bool selected;
+  final bool isBoundByOthers;
   final ValueChanged<bool> onChanged;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context)!;
     return _TactileRow(
-      onTap: () => onChanged(!selected),
+      onTap: isBoundByOthers ? null : () => onChanged(!selected),
       builder: (pressed) {
-        final baseColor = cs.onSurface.withValues(alpha: 0.9);
+        final baseColor = isBoundByOthers
+            ? cs.onSurface.withValues(alpha: 0.38)
+            : cs.onSurface.withValues(alpha: 0.9);
         return _AnimatedPressColor(
           pressed: pressed,
           base: baseColor,
@@ -151,7 +170,13 @@ class _SubAgentRow extends StatelessWidget {
                 children: [
                   SizedBox(
                     width: 36,
-                    child: Icon(Lucide.Bot, size: 20, color: cs.primary),
+                    child: Icon(
+                      Lucide.Bot,
+                      size: 20,
+                      color: isBoundByOthers
+                          ? cs.onSurface.withValues(alpha: 0.25)
+                          : cs.primary,
+                    ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -168,7 +193,17 @@ class _SubAgentRow extends StatelessWidget {
                             fontWeight: AppFontWeights.semibold,
                           ),
                         ),
-                        if (assistant.systemPrompt.trim().isNotEmpty)
+                        if (isBoundByOthers)
+                          Text(
+                            l10n.subAgentAlreadyBound,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: cs.onSurface.withValues(alpha: 0.38),
+                            ),
+                          )
+                        else if (assistant.systemPrompt.trim().isNotEmpty)
                           Text(
                             assistant.systemPrompt.trim(),
                             maxLines: 1,
@@ -182,7 +217,14 @@ class _SubAgentRow extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  IosSwitch(value: selected, onChanged: onChanged),
+                  if (isBoundByOthers)
+                    Icon(
+                      Lucide.XCircle,
+                      size: 16,
+                      color: cs.onSurface.withValues(alpha: 0.25),
+                    )
+                  else
+                    IosSwitch(value: selected, onChanged: onChanged),
                 ],
               ),
             );

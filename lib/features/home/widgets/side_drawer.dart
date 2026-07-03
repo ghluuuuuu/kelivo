@@ -119,6 +119,11 @@ class _SideDrawerState extends State<SideDrawer> with TickerProviderStateMixin {
   TabController? _tabController; // desktop tabs
   StreamSubscription<int>? _tabBusSub;
 
+  // Drag state for assistants list: null = not dragging,
+  // {'type': 'root', 'parentId': null} = dragging a root assistant,
+  // {'type': 'sub', 'parentId': 'xxx'} = dragging a sub-assistant of parent xxx
+  Map<String, dynamic>? _draggingAssistantType;
+
   // Global search state
   List<GlobalSessionSearchResult> _globalSearchResults = const [];
   String? _selectedResultConversationId;
@@ -3117,7 +3122,8 @@ class _SideDrawerState extends State<SideDrawer> with TickerProviderStateMixin {
     // - Desktop assistants-only mode (left sidebar when topics are on right)
     final shouldFilterAssistants =
         (!inlineMode) || (widget.desktopAssistantsOnly && _isDesktop);
-    if (shouldFilterAssistants && _query.trim().isNotEmpty) {
+    final hasQuery = _query.trim().isNotEmpty;
+    if (shouldFilterAssistants && hasQuery) {
       final q = _query.toLowerCase();
       assistants = assistants
           .where((a) => (a.name).toLowerCase().contains(q))
@@ -3136,42 +3142,219 @@ class _SideDrawerState extends State<SideDrawer> with TickerProviderStateMixin {
       if (list.isNotEmpty) groupedByTag[t.id] = list;
     }
 
-    Widget buildTile(Assistant a) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-        child: _AssistantInlineTile(
-          avatar: AssistantAvatar(assistant: a, size: _isDesktop ? 28 : 32),
-          name: a.name,
-          textColor: textBase2,
-          embedded: widget.embedded,
-          selected: ap2.currentAssistantId == a.id,
-          onTap: () => _handleSelectAssistant(a),
-          onEditTap: () => _openAssistantSettings(a.id),
-          onLongPress: () => _showAssistantItemMenu(a),
-          onSecondaryTapDown: (pos) => _showAssistantItemMenu(a, anchor: pos),
-        ),
-      );
-    }
-
     // Desktop: enable drag-reorder within each group; Mobile/tablet: keep static list
     final bool enableReorder = _isDesktop;
 
-    Widget buildReorderable(
-      List<Assistant> list, {
-      required List<String> subsetIds,
-    }) {
+    // Helper function to build a group widget
+    Widget buildGroup(List<Assistant> list, {required List<String> subsetIds}) {
+      // Build a map for quick lookup
+      final assistantMap = {for (final a in list) a.id: a};
+
+      // Find all sub-agent IDs in this group
+      final subAgentIds = <String>{};
+      if (!hasQuery) {
+        for (final a in list) {
+          for (final subId in a.subAgentIds) {
+            if (assistantMap.containsKey(subId)) {
+              subAgentIds.add(subId);
+            }
+          }
+        }
+      }
+
+      // Get root assistants (not sub-agents of anyone in the group)
+      final rootAssistants = list.where((a) => !subAgentIds.contains(a.id)).toList();
+
+      // Widget builder for a single assistant tile
+      Widget buildTile(Assistant a, int level, {String? parentId, required int index}) {
+        final tile = Padding(
+          padding: EdgeInsets.only(left: 4 + level * 16.0, right: 4, top: 4, bottom: 4),
+          child: _AssistantInlineTile(
+            avatar: AssistantAvatar(assistant: a, size: _isDesktop ? 28 : 32),
+            name: a.name,
+            textColor: textBase2,
+            embedded: widget.embedded,
+            selected: ap2.currentAssistantId == a.id,
+            onTap: () => _handleSelectAssistant(a),
+            onEditTap: () => _openAssistantSettings(a.id),
+            onLongPress: () => _showAssistantItemMenu(a),
+            onSecondaryTapDown: (pos) => _showAssistantItemMenu(a, anchor: pos),
+          ),
+        );
+        return tile;
+      }
+
+      // Build all list items for non-reorder mode
+      final List<Widget> items = [];
+      if (hasQuery) {
+        // Search mode: flat list
+        for (int i = 0; i < list.length; i++) {
+          items.add(buildTile(list[i], 0, index: i));
+        }
+      } else {
+        // Tree mode: build hierarchy
+        void addTree(Assistant node, int level) {
+          items.add(buildTile(node, level, parentId: null, index: 0));
+          for (final subId in node.subAgentIds) {
+            final child = assistantMap[subId];
+            if (child != null) {
+              addTree(child, level + 1);
+            }
+          }
+        }
+        for (int i = 0; i < rootAssistants.length; i++) {
+          addTree(rootAssistants[i], 0);
+        }
+      }
+
       if (!enableReorder) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: list.map(buildTile).toList(),
+          children: items,
         );
       }
+
+      // For reorder mode, we need a flat list where each item can be dragged
+      // - Roots can be dragged (reorder roots)
+      // - Subs can be dragged (reorder within parent's subAgentIds)
+      if (hasQuery) {
+        // Search mode: flat reorderable (simple mode)
+        return ReorderableListView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          buildDefaultDragHandles: false,
+          proxyDecorator: (child, index, animation) {
+            return AnimatedBuilder(
+              animation: animation,
+              builder: (context, _) {
+                return ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: Material(type: MaterialType.transparency, child: child),
+                );
+              },
+            );
+          },
+          onReorderItem: (oldIndex, newIndex) async {
+            try {
+              await context.read<AssistantProvider>().reorderAssistantsWithin(
+                subsetIds: subsetIds,
+                oldIndex: oldIndex,
+                newIndex: newIndex,
+              );
+            } catch (_) {}
+          },
+          itemCount: list.length,
+          itemBuilder: (ctx, index) {
+            final a = list[index];
+            return KeyedSubtree(
+              key: ValueKey('assistant-${a.id}'),
+              child: ReorderableDragStartListener(
+                index: index,
+                child: buildTile(a, 0, index: index),
+              ),
+            );
+          },
+        );
+      }
+
+      // Tree mode with separate reordering for roots and subs
+      // We'll build a flat list but with different drag behaviors
+      final flatItems = <Widget>[];
+      final flatData = <_DragItemData>[];
+
+      // First, check if we're dragging a sub - if so, only show that parent's subs
+      final dragging = _draggingAssistantType;
+      final draggingParentId = dragging != null && dragging['type'] == 'sub' ? dragging['parentId'] as String? : null;
+
+      // Build flat data list - always show everything unless dragging a sub
+      for (int rootIdx = 0; rootIdx < rootAssistants.length; rootIdx++) {
+        final root = rootAssistants[rootIdx];
+        // Add root (always visible)
+        flatData.add(_DragItemData(
+          id: root.id,
+          type: _DragItemType.root,
+          parentId: null,
+          indexInParent: rootIdx,
+          level: 0,
+        ));
+        // Add subs - always show them when dragging root, only show parent's subs when dragging sub
+        if (draggingParentId == null || draggingParentId == root.id) {
+          for (int subIdx = 0; subIdx < root.subAgentIds.length; subIdx++) {
+            final subId = root.subAgentIds[subIdx];
+            final sub = assistantMap[subId];
+            if (sub != null) {
+              flatData.add(_DragItemData(
+                id: sub.id,
+                type: _DragItemType.sub,
+                parentId: root.id,
+                indexInParent: subIdx,
+                level: 1,
+              ));
+            }
+          }
+        }
+      }
+
+      // Now build the widgets with drag listeners
+      for (int i = 0; i < flatData.length; i++) {
+        final data = flatData[i];
+        final a = assistantMap[data.id]!;
+        final canDrag = enableReorder;
+
+        Widget tile = Padding(
+          padding: EdgeInsets.only(left: 4 + data.level * 16.0, right: 4, top: 4, bottom: 4),
+          child: _AssistantInlineTile(
+            avatar: AssistantAvatar(assistant: a, size: _isDesktop ? 28 : 32),
+            name: a.name,
+            textColor: textBase2,
+            embedded: widget.embedded,
+            selected: ap2.currentAssistantId == a.id,
+            onTap: () => _handleSelectAssistant(a),
+            onEditTap: () => _openAssistantSettings(a.id),
+            onLongPress: () => _showAssistantItemMenu(a),
+            onSecondaryTapDown: (pos) => _showAssistantItemMenu(a, anchor: pos),
+          ),
+        );
+
+        if (canDrag) {
+          tile = Listener(
+            onPointerDown: (_) {
+              setState(() {
+                if (data.type == _DragItemType.root) {
+                  _draggingAssistantType = {'type': 'root', 'parentId': null};
+                } else {
+                  _draggingAssistantType = {'type': 'sub', 'parentId': data.parentId};
+                }
+              });
+            },
+            onPointerUp: (_) {
+              setState(() {
+                _draggingAssistantType = null;
+              });
+            },
+            onPointerCancel: (_) {
+              setState(() {
+                _draggingAssistantType = null;
+              });
+            },
+            child: ReorderableDragStartListener(
+              index: i,
+              child: tile,
+            ),
+          );
+        }
+
+        flatItems.add(KeyedSubtree(
+          key: ValueKey('assistant-${data.id}-${data.type}'),
+          child: tile,
+        ));
+      }
+
       return ReorderableListView.builder(
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
         buildDefaultDragHandles: false,
         proxyDecorator: (child, index, animation) {
-          // Remove default shadow/elevation and clip to rounded card only.
           return AnimatedBuilder(
             animation: animation,
             builder: (context, _) {
@@ -3184,26 +3367,99 @@ class _SideDrawerState extends State<SideDrawer> with TickerProviderStateMixin {
         },
         onReorderItem: (oldIndex, newIndex) async {
           try {
-            await context.read<AssistantProvider>().reorderAssistantsWithin(
-              subsetIds: subsetIds,
-              oldIndex: oldIndex,
-              newIndex: newIndex,
-            );
+            if (oldIndex >= flatData.length || newIndex >= flatData.length) {
+              return;
+            }
+            final oldData = flatData[oldIndex];
+
+            if (oldData.type == _DragItemType.root) {
+              // Reordering a root: find the actual root indices
+              final rootItems = flatData.where((d) => d.type == _DragItemType.root).toList();
+              final oldRootIdx = rootItems.indexWhere((d) => d.id == oldData.id);
+              if (oldRootIdx == -1) return;
+
+              // Find what root is at the new position in flatData
+              // Need to find the closest root at or before newIndex
+              int newRootIdx = 0;
+              for (int i = 0; i <= newIndex && i < flatData.length; i++) {
+                if (flatData[i].type == _DragItemType.root) {
+                  newRootIdx = rootItems.indexWhere((d) => d.id == flatData[i].id);
+                }
+              }
+
+              // If dropped after last root, use last position
+              if (newIndex >= flatData.length - 1) {
+                newRootIdx = rootItems.length - 1;
+              }
+
+              if (oldRootIdx != newRootIdx) {
+                await context.read<AssistantProvider>().reorderRootAssistantsWithin(
+                  allSubsetIds: subsetIds,
+                  oldIndex: oldRootIdx,
+                  newIndex: newRootIdx,
+                );
+              }
+            } else {
+              // Reordering a sub: must stay within same parent
+              final parentId = oldData.parentId!;
+
+              // Find all sub items with same parent in flatData
+              final subItems = flatData.where((d) => d.type == _DragItemType.sub && d.parentId == parentId).toList();
+              final oldSubIdx = subItems.indexWhere((d) => d.id == oldData.id);
+              if (oldSubIdx == -1) return;
+
+              // Find what sub is at the new position, or use closest valid position
+              int newSubIdx = oldSubIdx;
+
+              // Find if newIndex points to a valid sub in same parent
+              if (newIndex >= 0 && newIndex < flatData.length) {
+                final newData = flatData[newIndex];
+                if (newData.type == _DragItemType.sub && newData.parentId == parentId) {
+                  newSubIdx = subItems.indexWhere((d) => d.id == newData.id);
+                } else if (newData.type == _DragItemType.root) {
+                  // Dropped on a root: move to start or end of parent's subs
+                  // If newIndex is before this sub's root, move to start; else move to end
+                  final rootIdx = rootAssistants.indexWhere((r) => r.id == parentId);
+                  if (rootIdx != -1) {
+                    final parent = rootAssistants[rootIdx];
+                    // Check if newIndex is before the parent's position
+                    final parentFlatIdx = flatData.indexWhere((d) => d.id == parentId);
+                    if (newIndex < parentFlatIdx) {
+                      newSubIdx = 0;
+                    } else {
+                      newSubIdx = parent.subAgentIds.length - 1;
+                    }
+                  }
+                }
+              }
+
+              // Clamp to valid range
+              final parent = assistantMap[parentId];
+              if (parent != null) {
+                if (newSubIdx < 0) newSubIdx = 0;
+                if (newSubIdx >= parent.subAgentIds.length) {
+                  newSubIdx = parent.subAgentIds.length - 1;
+                }
+
+                if (oldSubIdx != newSubIdx) {
+                  await context.read<AssistantProvider>().reorderSubAgents(
+                    parentId: parentId,
+                    oldIndex: oldSubIdx,
+                    newIndex: newSubIdx,
+                  );
+                }
+              }
+            }
           } catch (_) {}
+          // Clear drag state after reorder
+          if (mounted) {
+            setState(() {
+              _draggingAssistantType = null;
+            });
+          }
         },
-        itemCount: list.length,
-        itemBuilder: (ctx, index) {
-          final a = list[index];
-          final tile = buildTile(a);
-          return KeyedSubtree(
-            key: ValueKey('assistant-${a.id}'),
-            child: ReorderableDragStartListener(
-              index: index,
-              enabled: enableReorder,
-              child: tile,
-            ),
-          );
-        },
+        itemCount: flatItems.length,
+        itemBuilder: (ctx, index) => flatItems[index],
       );
     }
 
@@ -3213,7 +3469,7 @@ class _SideDrawerState extends State<SideDrawer> with TickerProviderStateMixin {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (ungrouped.isNotEmpty)
-            buildReorderable(
+            buildGroup(
               ungrouped,
               subsetIds: ungrouped.map((a) => a.id).toList(),
             ),
@@ -3231,7 +3487,7 @@ class _SideDrawerState extends State<SideDrawer> with TickerProviderStateMixin {
                 alignment: Alignment.topCenter,
                 child: tp.isCollapsed(t.id)
                     ? const SizedBox.shrink()
-                    : buildReorderable(
+                    : buildGroup(
                         groupedByTag[t.id]!,
                         subsetIds: (groupedByTag[t.id] ?? const <Assistant>[])
                             .map((a) => a.id)
@@ -4126,4 +4382,22 @@ class _AssistantInlineTileState extends State<_AssistantInlineTile> {
       child: content,
     );
   }
+}
+
+enum _DragItemType { root, sub }
+
+class _DragItemData {
+  final String id;
+  final _DragItemType type;
+  final String? parentId;
+  final int indexInParent;
+  final int level;
+
+  _DragItemData({
+    required this.id,
+    required this.type,
+    required this.parentId,
+    required this.indexInParent,
+    required this.level,
+  });
 }

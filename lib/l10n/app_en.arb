@@ -571,6 +571,7 @@
   "subAgentsSheetTitle": "Sub Agents",
   "subAgentsSheetSubtitle": "Assistants this agent can delegate tasks to via function calling",
   "subAgentsNoCandidatesMessage": "No other assistants available",
+  "subAgentAlreadyBound": "Already bound by another assistant",
   "subAgentCardShowConversation": "Show sub-agent conversation",
   "subAgentCardHideConversation": "Hide sub-agent conversation",
   "subAgentCardTaskLabel": "Task",
