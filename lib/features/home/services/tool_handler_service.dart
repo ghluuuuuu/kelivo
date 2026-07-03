@@ -275,8 +275,12 @@ class ToolHandlerService {
         ..write('Delegate a task to assistant "')
         ..write(subAssistant.name)
         ..write(
-          '". The sub-agent will process the task and return a text result.',
-        );
+          '". The sub-agent will process the task and return a text result. ',
+        )
+        ..write(
+          'You can call MULTIPLE instances of this tool IN PARALLEL to handle ',
+        )
+        ..write('independent subtasks simultaneously for faster completion.');
       if (promptExcerpt.isNotEmpty) {
         description
           ..write(' Context: ')

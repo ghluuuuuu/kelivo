@@ -124,6 +124,9 @@ class _SideDrawerState extends State<SideDrawer> with TickerProviderStateMixin {
   // {'type': 'sub', 'parentId': 'xxx'} = dragging a sub-assistant of parent xxx
   Map<String, dynamic>? _draggingAssistantType;
 
+  // Collapsed state for root assistants
+  final Set<String> _collapsedRootAssistants = {};
+
   // Global search state
   List<GlobalSessionSearchResult> _globalSearchResults = const [];
   String? _selectedResultConversationId;
@@ -3165,9 +3168,11 @@ class _SideDrawerState extends State<SideDrawer> with TickerProviderStateMixin {
       // Get root assistants (not sub-agents of anyone in the group)
       final rootAssistants = list.where((a) => !subAgentIds.contains(a.id)).toList();
 
-      // Widget builder for a single assistant tile
-      Widget buildTile(Assistant a, int level, {String? parentId, required int index}) {
-        final tile = Padding(
+      // Widget builder for a single assistant tile with collapse button
+      Widget buildTile(Assistant a, int level, {String? parentId, required int index, bool hasSubAgents = false, bool isCollapsed = false, VoidCallback? onToggleCollapse}) {
+        final cs = Theme.of(context).colorScheme;
+
+        Widget tile = Padding(
           padding: EdgeInsets.only(left: 4 + level * 16.0, right: 4, top: 4, bottom: 4),
           child: _AssistantInlineTile(
             avatar: AssistantAvatar(assistant: a, size: _isDesktop ? 28 : 32),
@@ -3179,6 +3184,16 @@ class _SideDrawerState extends State<SideDrawer> with TickerProviderStateMixin {
             onEditTap: () => _openAssistantSettings(a.id),
             onLongPress: () => _showAssistantItemMenu(a),
             onSecondaryTapDown: (pos) => _showAssistantItemMenu(a, anchor: pos),
+            leading: hasSubAgents
+                ? IosIconButton(
+                    icon: isCollapsed ? Lucide.ChevronRight : Lucide.ChevronDown,
+                    size: 16,
+                    color: cs.onSurface.withValues(alpha: 0.5),
+                    padding: const EdgeInsets.all(4),
+                    minSize: 24,
+                    onTap: onToggleCollapse ?? () {},
+                  )
+                : null,
           ),
         );
         return tile;
@@ -3194,7 +3209,30 @@ class _SideDrawerState extends State<SideDrawer> with TickerProviderStateMixin {
       } else {
         // Tree mode: build hierarchy
         void addTree(Assistant node, int level) {
-          items.add(buildTile(node, level, parentId: null, index: 0));
+          final hasSubs = node.subAgentIds.isNotEmpty;
+          final isCollapsed = _collapsedRootAssistants.contains(node.id);
+          items.add(buildTile(
+            node,
+            level,
+            parentId: null,
+            index: 0,
+            hasSubAgents: hasSubs && level == 0,
+            isCollapsed: isCollapsed,
+            onToggleCollapse: level == 0 && hasSubs
+                ? () {
+                    setState(() {
+                      if (_collapsedRootAssistants.contains(node.id)) {
+                        _collapsedRootAssistants.remove(node.id);
+                      } else {
+                        _collapsedRootAssistants.add(node.id);
+                      }
+                    });
+                  }
+                : null,
+          ));
+          if (level == 0 && _collapsedRootAssistants.contains(node.id)) {
+            return;
+          }
           for (final subId in node.subAgentIds) {
             final child = assistantMap[subId];
             if (child != null) {
@@ -3278,7 +3316,8 @@ class _SideDrawerState extends State<SideDrawer> with TickerProviderStateMixin {
           level: 0,
         ));
         // Add subs - always show them when dragging root, only show parent's subs when dragging sub
-        if (draggingParentId == null || draggingParentId == root.id) {
+        final isCollapsed = _collapsedRootAssistants.contains(root.id);
+        if (!isCollapsed && (draggingParentId == null || draggingParentId == root.id)) {
           for (int subIdx = 0; subIdx < root.subAgentIds.length; subIdx++) {
             final subId = root.subAgentIds[subIdx];
             final sub = assistantMap[subId];
@@ -3300,6 +3339,10 @@ class _SideDrawerState extends State<SideDrawer> with TickerProviderStateMixin {
         final data = flatData[i];
         final a = assistantMap[data.id]!;
         final canDrag = enableReorder;
+        final cs = Theme.of(context).colorScheme;
+
+        final hasSubs = data.type == _DragItemType.root && a.subAgentIds.isNotEmpty;
+        final isCollapsed = _collapsedRootAssistants.contains(a.id);
 
         Widget tile = Padding(
           padding: EdgeInsets.only(left: 4 + data.level * 16.0, right: 4, top: 4, bottom: 4),
@@ -3313,6 +3356,24 @@ class _SideDrawerState extends State<SideDrawer> with TickerProviderStateMixin {
             onEditTap: () => _openAssistantSettings(a.id),
             onLongPress: () => _showAssistantItemMenu(a),
             onSecondaryTapDown: (pos) => _showAssistantItemMenu(a, anchor: pos),
+            leading: hasSubs
+                ? IosIconButton(
+                    icon: isCollapsed ? Lucide.ChevronRight : Lucide.ChevronDown,
+                    size: 16,
+                    color: cs.onSurface.withValues(alpha: 0.5),
+                    padding: const EdgeInsets.all(4),
+                    minSize: 24,
+                    onTap: () {
+                      setState(() {
+                        if (_collapsedRootAssistants.contains(a.id)) {
+                          _collapsedRootAssistants.remove(a.id);
+                        } else {
+                          _collapsedRootAssistants.add(a.id);
+                        }
+                      });
+                    },
+                  )
+                : null,
           ),
         );
 
@@ -4286,6 +4347,7 @@ class _AssistantInlineTile extends StatefulWidget {
     this.onLongPress,
     this.onSecondaryTapDown,
     this.selected = false,
+    this.leading,
   });
 
   final Widget avatar;
@@ -4297,6 +4359,7 @@ class _AssistantInlineTile extends StatefulWidget {
   final VoidCallback? onLongPress;
   final void Function(Offset globalPosition)? onSecondaryTapDown;
   final bool selected;
+  final Widget? leading;
 
   @override
   State<_AssistantInlineTile> createState() => _AssistantInlineTileState();
@@ -4344,6 +4407,10 @@ class _AssistantInlineTileState extends State<_AssistantInlineTile> {
         padding: EdgeInsets.fromLTRB(_isDesktop ? 12 : 4, 6, 12, 6),
         child: Row(
           children: [
+            if (widget.leading != null) ...[
+              widget.leading!,
+              const SizedBox(width: 4),
+            ],
             widget.avatar,
             const SizedBox(width: 16),
             Expanded(

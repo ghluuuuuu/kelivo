@@ -15,8 +15,19 @@ import 'package:flutter_slidable/flutter_slidable.dart';
 import '../../../shared/widgets/snackbar.dart';
 import '../../../theme/app_font_weights.dart';
 
-class AssistantSettingsPage extends StatelessWidget {
+class AssistantSettingsPage extends StatefulWidget {
   const AssistantSettingsPage({super.key});
+
+  @override
+  State<AssistantSettingsPage> createState() => _AssistantSettingsPageState();
+}
+
+class _AssistantSettingsPageState extends State<AssistantSettingsPage> {
+  // Drag state: null = not dragging, {'type': 'root'/'sub', 'parentId': id?}
+  Map<String, dynamic>? _draggingAssistantType;
+
+  // Collapsed state for root assistants
+  final Set<String> _collapsedRootAssistants = {};
 
   @override
   Widget build(BuildContext context) {
@@ -24,6 +35,55 @@ class AssistantSettingsPage extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
 
     final assistants = context.watch<AssistantProvider>().assistants;
+
+    // Build assistant map for quick lookup
+    final assistantMap = {for (final a in assistants) a.id: a};
+
+    // Find all sub-agent IDs
+    final subAgentIds = <String>{};
+    for (final a in assistants) {
+      for (final subId in a.subAgentIds) {
+        if (assistantMap.containsKey(subId)) {
+          subAgentIds.add(subId);
+        }
+      }
+    }
+
+    // Get root assistants
+    final rootAssistants = assistants.where((a) => !subAgentIds.contains(a.id)).toList();
+
+    // Build flat data list
+    final flatData = <_DragItemData>[];
+    final dragging = _draggingAssistantType;
+    final draggingParentId = dragging != null && dragging['type'] == 'sub' ? dragging['parentId'] as String? : null;
+
+    for (int rootIdx = 0; rootIdx < rootAssistants.length; rootIdx++) {
+      final root = rootAssistants[rootIdx];
+      flatData.add(_DragItemData(
+        id: root.id,
+        type: _DragItemType.root,
+        parentId: null,
+        indexInParent: rootIdx,
+        level: 0,
+      ));
+      // Always show subs unless collapsed or dragging a sub that's not this parent's
+      final isCollapsed = _collapsedRootAssistants.contains(root.id);
+      if (!isCollapsed && (draggingParentId == null || draggingParentId == root.id)) {
+        for (int subIdx = 0; subIdx < root.subAgentIds.length; subIdx++) {
+          final subId = root.subAgentIds[subIdx];
+          final sub = assistantMap[subId];
+          if (sub != null) {
+            flatData.add(_DragItemData(
+              id: sub.id,
+              type: _DragItemType.sub,
+              parentId: root.id,
+              indexInParent: subIdx,
+              level: 1,
+            ));
+          }
+        }
+      }
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -66,11 +126,94 @@ class AssistantSettingsPage extends StatelessWidget {
       ),
       body: ReorderableListView.builder(
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 100),
-        itemCount: assistants.length,
+        itemCount: flatData.length,
         onReorderItem: (oldIndex, newIndex) async {
-          // Immediately update UI for smooth experience
-          final assistantProvider = context.read<AssistantProvider>();
-          await assistantProvider.reorderAssistants(oldIndex, newIndex);
+          try {
+            if (oldIndex >= flatData.length || newIndex >= flatData.length) {
+              return;
+            }
+            final oldData = flatData[oldIndex];
+            final assistantProvider = context.read<AssistantProvider>();
+
+            if (oldData.type == _DragItemType.root) {
+              // Reordering a root: find the actual root indices
+              final rootItems = flatData.where((d) => d.type == _DragItemType.root).toList();
+              final oldRootIdx = rootItems.indexWhere((d) => d.id == oldData.id);
+              if (oldRootIdx == -1) return;
+
+              // Find what root is at the new position in flatData
+              int newRootIdx = 0;
+              for (int i = 0; i <= newIndex && i < flatData.length; i++) {
+                if (flatData[i].type == _DragItemType.root) {
+                  newRootIdx = rootItems.indexWhere((d) => d.id == flatData[i].id);
+                }
+              }
+
+              // If dropped after last root, use last position
+              if (newIndex >= flatData.length - 1) {
+                newRootIdx = rootItems.length - 1;
+              }
+
+              if (oldRootIdx != newRootIdx) {
+                await assistantProvider.reorderRootAssistantsWithin(
+                  allSubsetIds: assistants.map((a) => a.id).toList(),
+                  oldIndex: oldRootIdx,
+                  newIndex: newRootIdx,
+                );
+              }
+            } else {
+              // Reordering a sub: must stay within same parent
+              final parentId = oldData.parentId!;
+
+              // Find all sub items with same parent in flatData
+              final subItems = flatData.where((d) => d.type == _DragItemType.sub && d.parentId == parentId).toList();
+              final oldSubIdx = subItems.indexWhere((d) => d.id == oldData.id);
+              if (oldSubIdx == -1) return;
+
+              // Find what sub is at the new position
+              int newSubIdx = oldSubIdx;
+
+              if (newIndex >= 0 && newIndex < flatData.length) {
+                final newData = flatData[newIndex];
+                if (newData.type == _DragItemType.sub && newData.parentId == parentId) {
+                  newSubIdx = subItems.indexWhere((d) => d.id == newData.id);
+                } else if (newData.type == _DragItemType.root) {
+                  // Dropped on a root: find the parent and decide start/end
+                  final parent = assistantMap[parentId];
+                  if (parent != null) {
+                    final parentFlatIdx = flatData.indexWhere((d) => d.id == parentId);
+                    if (newIndex < parentFlatIdx) {
+                      newSubIdx = 0;
+                    } else {
+                      newSubIdx = parent.subAgentIds.length - 1;
+                    }
+                  }
+                }
+              }
+
+              // Clamp to valid range
+              final parent = assistantMap[parentId];
+              if (parent != null) {
+                if (newSubIdx < 0) newSubIdx = 0;
+                if (newSubIdx >= parent.subAgentIds.length) {
+                  newSubIdx = parent.subAgentIds.length - 1;
+                }
+
+                if (oldSubIdx != newSubIdx) {
+                  await assistantProvider.reorderSubAgents(
+                    parentId: parentId,
+                    oldIndex: oldSubIdx,
+                    newIndex: newSubIdx,
+                  );
+                }
+              }
+            }
+          } catch (_) {}
+          if (mounted) {
+            setState(() {
+              _draggingAssistantType = null;
+            });
+          }
         },
         proxyDecorator: (child, index, animation) {
           return AnimatedBuilder(
@@ -91,17 +234,60 @@ class AssistantSettingsPage extends StatelessWidget {
           );
         },
         itemBuilder: (context, index) {
-          final item = assistants[index];
-          return KeyedSubtree(
-            key: ValueKey('reorder-assistant-${item.id}'),
-            child: ReorderableDelayedDragStartListener(
-              index: index,
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: _AssistantCard(item: item),
-              ),
+          final data = flatData[index];
+          final item = assistantMap[data.id]!;
+          final hasSubs = data.type == _DragItemType.root && item.subAgentIds.isNotEmpty;
+          final isCollapsed = _collapsedRootAssistants.contains(item.id);
+
+          Widget card = Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: _AssistantCard(
+              item: item,
+              hasSubAgents: hasSubs,
+              isCollapsed: isCollapsed,
+              onToggleCollapse: hasSubs
+                  ? () {
+                      setState(() {
+                        if (_collapsedRootAssistants.contains(item.id)) {
+                          _collapsedRootAssistants.remove(item.id);
+                        } else {
+                          _collapsedRootAssistants.add(item.id);
+                        }
+                      });
+                    }
+                  : null,
+              level: data.level,
             ),
           );
+
+          card = Listener(
+            key: ValueKey('assistant-${data.id}-${data.type}'),
+            onPointerDown: (_) {
+              setState(() {
+                if (data.type == _DragItemType.root) {
+                  _draggingAssistantType = {'type': 'root', 'parentId': null};
+                } else {
+                  _draggingAssistantType = {'type': 'sub', 'parentId': data.parentId};
+                }
+              });
+            },
+            onPointerUp: (_) {
+              setState(() {
+                _draggingAssistantType = null;
+              });
+            },
+            onPointerCancel: (_) {
+              setState(() {
+                _draggingAssistantType = null;
+              });
+            },
+            child: ReorderableDelayedDragStartListener(
+              index: index,
+              child: card,
+            ),
+          );
+
+          return card;
         },
       ),
     );
@@ -109,8 +295,19 @@ class AssistantSettingsPage extends StatelessWidget {
 }
 
 class _AssistantCard extends StatelessWidget {
-  const _AssistantCard({required this.item});
+  const _AssistantCard({
+    required this.item,
+    this.hasSubAgents = false,
+    this.isCollapsed = false,
+    this.onToggleCollapse,
+    this.level = 0,
+  });
+
   final Assistant item;
+  final bool hasSubAgents;
+  final bool isCollapsed;
+  final VoidCallback? onToggleCollapse;
+  final int level;
 
   @override
   Widget build(BuildContext context) {
@@ -142,52 +339,54 @@ class _AssistantCard extends StatelessWidget {
             ),
           ),
           child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
+            padding: EdgeInsets.fromLTRB(12 + level * 20, 12, 12, 12),
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _AssistantAvatar(item: item, size: 44),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                if (hasSubAgents)
+                  _TactileIconButton(
+                    icon: isCollapsed ? Lucide.ChevronRight : Lucide.ChevronDown,
+                    color: cs.onSurface.withValues(alpha: 0.5),
+                    size: 18,
+                    onTap: onToggleCollapse ?? () {},
+                  ),
+                if (hasSubAgents) const SizedBox(width: 8),
+                _AssistantAvatar(item: item, size: 44),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
                         children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  item.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: AppFontWeights.emphasis,
-                                  ),
-                                ),
+                          Expanded(
+                            child: Text(
+                              item.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: AppFontWeights.emphasis,
                               ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            (item.systemPrompt.trim().isEmpty
-                                ? l10n.assistantSettingsNoPromptPlaceholder
-                                : item.systemPrompt),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: cs.onSurface.withValues(alpha: 0.7),
-                              height: 1.25,
                             ),
                           ),
                         ],
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 4),
+                      Text(
+                        (item.systemPrompt.trim().isEmpty
+                            ? l10n.assistantSettingsNoPromptPlaceholder
+                            : item.systemPrompt),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: cs.onSurface.withValues(alpha: 0.7),
+                          height: 1.25,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -752,4 +951,22 @@ class _IosFilledButtonState extends State<_IosFilledButton> {
       ),
     );
   }
+}
+
+enum _DragItemType { root, sub }
+
+class _DragItemData {
+  final String id;
+  final _DragItemType type;
+  final String? parentId;
+  final int indexInParent;
+  final int level;
+
+  _DragItemData({
+    required this.id,
+    required this.type,
+    required this.parentId,
+    required this.indexInParent,
+    required this.level,
+  });
 }
