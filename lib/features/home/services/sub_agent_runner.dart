@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/models/assistant.dart';
+import '../../../core/models/token_usage.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/services/api/chat_api_service.dart';
 import '../../../core/services/sub_agent/sub_agent_context.dart';
@@ -28,11 +29,19 @@ class SubAgentRunResult {
   /// Error message if the run failed.
   final String? error;
 
+  /// Token usage of the sub-agent LLM run.
+  final TokenUsage? usage;
+
+  /// Execution duration in milliseconds.
+  final int? elapsedMs;
+
   const SubAgentRunResult({
     required this.text,
     required this.messages,
     required this.assistantName,
     this.error,
+    this.usage,
+    this.elapsedMs,
   });
 }
 
@@ -97,14 +106,26 @@ class SubAgentRunner {
     final messages = <Map<String, dynamic>>[
       {'role': 'user', 'content': task, 'type': 'user'},
     ];
+    TokenUsage? usage;
 
-    void pushProgress({bool streaming = true, int? elapsedMs}) {
-      if (toolCallId == null || toolCallId.isEmpty) return;
+    bool isCancelled() => subAgentContext.registry.isCancelled(requestId);
+
+    void pushProgress({bool streaming = true}) {
+      if (toolCallId == null || toolCallId.isEmpty || isCancelled()) return;
+      final elapsed = DateTime.now().difference(startTime).inMilliseconds;
       subAgentContext.onProgress?.call(toolCallId, {
         'subAgentName': assistant.name,
+        'subAgentAvatar': assistant.avatar,
         'messages': List<Map<String, dynamic>>.of(messages),
         'streaming': streaming,
-        if (elapsedMs != null) 'elapsedMs': elapsedMs,
+        'elapsedMs': elapsed,
+        if (usage != null)
+          'subAgentUsage': {
+            'promptTokens': usage.promptTokens,
+            'completionTokens': usage.completionTokens,
+            'cachedTokens': usage.cachedTokens,
+            'totalTokens': usage.totalTokens,
+          },
       });
     }
 
@@ -154,9 +175,10 @@ class SubAgentRunner {
           : null;
 
       // Consume the stream, buffering content + recording tool events
-      // We track content and tools separately to interleave them in the message flow.
       final contentBuffer = StringBuffer();
+      final reasoningBuffer = StringBuffer();
       final pendingToolEvents = <Map<String, dynamic>>[];
+      int? pendingToolEventsMsgIndex;
       String lastPushedContent = '';
 
       await for (final chunk in ChatApiService.sendMessageStream(
@@ -172,13 +194,74 @@ class SubAgentRunner {
         stream: assistant.streamOutput,
         requestId: requestId,
       )) {
+        if (isCancelled()) {
+          break;
+        }
+
+        if (chunk.usage != null) {
+          usage = (usage ?? const TokenUsage()).merge(chunk.usage!);
+        }
+
+        if ((chunk.reasoning ?? '').isNotEmpty) {
+          reasoningBuffer.write(chunk.reasoning);
+          // Push reasoning as a streaming message so UI shows it in real-time
+          messages.add({
+            'role': 'assistant',
+            'content': '',
+            'type': 'assistant_streaming',
+            'reasoning': reasoningBuffer.toString(),
+            'toolEvents': const [],
+          });
+        }
+
         if (chunk.content.isNotEmpty) {
           contentBuffer.write(chunk.content);
         }
 
         if (chunk.toolCalls != null) {
+          // Start of a new tool round: clear previous round's events
+          pendingToolEvents.clear();
+          pendingToolEventsMsgIndex = null;
+          // Flush accumulated content before tool calls
+          if (contentBuffer.toString() != lastPushedContent) {
+            messages.add({
+              'role': 'assistant',
+              'content': contentBuffer.toString(),
+              'type': 'assistant_streaming',
+              'toolEvents': const [],
+            });
+            lastPushedContent = contentBuffer.toString();
+          }
+          // Add tool_call events with IDs
           for (final tc in chunk.toolCalls!) {
-            // Before adding new tool call, flush any accumulated content as a message
+            pendingToolEvents.add({
+              'type': 'tool_call',
+              'id': tc.id,
+              'name': tc.name,
+              'arguments': tc.arguments,
+            });
+          }
+          // Push immediately so UI shows loading state
+          messages.add({
+            'role': 'assistant',
+            'content': '',
+            'type': 'assistant_streaming',
+            'toolEvents': List<Map<String, dynamic>>.of(pendingToolEvents),
+          });
+          pendingToolEventsMsgIndex = messages.length - 1;
+        }
+
+        if (chunk.toolResults != null) {
+          // Some providers (e.g. Claude with parallel tool execution) only
+          // yield toolResults without a preceding toolCalls chunk. In that
+          // case we need to: (1) flush accumulated content, (2) synthesize
+          // tool_call events from ToolResultInfo, (3) ensure a message exists.
+          final hasExistingCall = pendingToolEvents.any(
+            (e) => (e['type'] ?? '') == 'tool_call',
+          );
+          if (!hasExistingCall) {
+            // No tool_call events — this is a provider that only yields results.
+            // Flush accumulated content as a text message before tool events.
             if (contentBuffer.toString() != lastPushedContent) {
               messages.add({
                 'role': 'assistant',
@@ -188,33 +271,53 @@ class SubAgentRunner {
               });
               lastPushedContent = contentBuffer.toString();
             }
-
-            pendingToolEvents.add({
-              'type': 'tool_call',
-              'name': tc.name,
-              'arguments': tc.arguments,
-            });
+            // Synthesize tool_call events with correct arguments
+            for (final tr in chunk.toolResults!) {
+              pendingToolEvents.add({
+                'type': 'tool_call',
+                'id': tr.id,
+                'name': tr.name,
+                'arguments': tr.arguments,
+              });
+            }
+          } else {
+            // Backfill arguments into existing tool_call events with empty args
+            for (final tr in chunk.toolResults!) {
+              for (final ev in pendingToolEvents) {
+                if ((ev['type'] ?? '') == 'tool_call' &&
+                    (ev['id'] ?? '') == tr.id &&
+                    (ev['arguments'] as Map?)?.isEmpty == true) {
+                  ev['arguments'] = tr.arguments;
+                }
+              }
+            }
           }
-        }
-
-        if (chunk.toolResults != null) {
+          // Add tool_result events with IDs
           for (final tr in chunk.toolResults!) {
             pendingToolEvents.add({
               'type': 'tool_result',
+              'id': tr.id,
               'name': tr.name,
               'content': tr.content,
+              if (tr.durationMs != null) 'durationMs': tr.durationMs,
             });
           }
-
-          // After receiving tool results, push all pending tool events as one message
-          if (pendingToolEvents.isNotEmpty) {
+          // Ensure tool events appear in messages
+          if (pendingToolEventsMsgIndex == null) {
             messages.add({
               'role': 'assistant',
               'content': '',
               'type': 'assistant_streaming',
               'toolEvents': List<Map<String, dynamic>>.of(pendingToolEvents),
             });
-            pendingToolEvents.clear();
+            pendingToolEventsMsgIndex = messages.length - 1;
+          } else {
+            messages[pendingToolEventsMsgIndex] = {
+              'role': 'assistant',
+              'content': '',
+              'type': 'assistant_streaming',
+              'toolEvents': List<Map<String, dynamic>>.of(pendingToolEvents),
+            };
           }
         }
 
@@ -222,6 +325,18 @@ class SubAgentRunner {
         pushProgress();
 
         if (chunk.isDone) break;
+      }
+
+      if (isCancelled()) {
+        final elapsedMs = DateTime.now().difference(startTime).inMilliseconds;
+        return SubAgentRunResult(
+          text: '',
+          messages: messages,
+          assistantName: assistant.name,
+          error: 'cancelled',
+          usage: usage,
+          elapsedMs: elapsedMs,
+        );
       }
 
       // Final message: any remaining content after tools
@@ -235,27 +350,19 @@ class SubAgentRunner {
         });
       }
 
-      // If there are still pending tool events (no results received), push them
-      if (pendingToolEvents.isNotEmpty) {
-        messages.add({
-          'role': 'assistant',
-          'content': '',
-          'type': 'assistant',
-          'toolEvents': List<Map<String, dynamic>>.of(pendingToolEvents),
-        });
-      }
-
       final elapsedMs = DateTime.now().difference(startTime).inMilliseconds;
-      pushProgress(streaming: false, elapsedMs: elapsedMs);
+      pushProgress(streaming: false);
 
       return SubAgentRunResult(
         text: finalText,
         messages: messages,
         assistantName: assistant.name,
+        usage: usage,
+        elapsedMs: elapsedMs,
       );
     } catch (e) {
       final elapsedMs = DateTime.now().difference(startTime).inMilliseconds;
-      pushProgress(streaming: false, elapsedMs: elapsedMs);
+      pushProgress(streaming: false);
       return SubAgentRunResult(
         text: jsonEncode({
           'type': 'tool_error',
@@ -265,6 +372,8 @@ class SubAgentRunner {
         messages: messages,
         assistantName: assistant.name,
         error: e.toString(),
+        usage: usage,
+        elapsedMs: elapsedMs,
       );
     } finally {
       subAgentContext.registry.unregister(requestId);

@@ -252,6 +252,7 @@ class ModelCapsulesRow extends StatelessWidget {
   const ModelCapsulesRow({
     super.key,
     required this.model,
+    this.maxContextTokens,
     this.iconSize = 12,
     this.pillPadding = const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
     this.bgOpacityDark = 0.20,
@@ -261,6 +262,7 @@ class ModelCapsulesRow extends StatelessWidget {
   });
 
   final ModelInfo model;
+  final int? maxContextTokens;
   final double iconSize;
   final EdgeInsets pillPadding;
   final double bgOpacityDark;
@@ -377,6 +379,32 @@ class ModelCapsulesRow extends StatelessWidget {
           );
         }
       }
+    }
+
+    if (maxContextTokens != null && maxContextTokens! > 0) {
+      String contextLabel;
+      final t = maxContextTokens!;
+      if (t >= 1000000) {
+        contextLabel = '${(t / 1000000).toStringAsFixed(t % 1000000 == 0 ? 0 : 1)}M';
+      } else if (t >= 1000) {
+        contextLabel = '${(t / 1000).round()}K';
+      } else {
+        contextLabel = '$t';
+      }
+      caps.add(
+        labeledCapsule(
+          label: '$contextLabel context',
+          icon: Text(
+            contextLabel,
+            style: TextStyle(
+              fontSize: iconSize - 1,
+              fontWeight: FontWeight.w600,
+              color: cs.onSurface.withValues(alpha: 0.7),
+            ),
+          ),
+          color: cs.onSurface,
+        ),
+      );
     }
 
     if (caps.isEmpty) return const SizedBox.shrink();

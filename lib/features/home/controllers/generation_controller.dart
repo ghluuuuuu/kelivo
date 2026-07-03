@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 import '../../../core/models/assistant.dart';
@@ -71,6 +73,25 @@ class GenerationController {
           toolCallId,
           progress,
         );
+        unawaited(() async {
+          try {
+            final parts = streamController.getToolParts(messageId) ?? const [];
+            final idx = parts.indexWhere((p) => p.id == toolCallId);
+            if (idx < 0) return;
+            final part = parts[idx];
+            await chatService.upsertToolEvent(
+              messageId,
+              id: part.id,
+              name: part.toolName,
+              arguments: part.arguments,
+              content: part.content,
+              metadata: {
+                if (part.metadata != null) ...part.metadata!,
+                ...progress,
+              },
+            );
+          } catch (_) {}
+        }());
       },
     );
   }

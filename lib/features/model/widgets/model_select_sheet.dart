@@ -2204,6 +2204,8 @@ class _DesktopModelSelectDialogBodyState
             const SizedBox(width: 6),
             ModelCapsulesRow(
               model: m.info,
+              maxContextTokens:
+                  ModelRegistry.inferMaxContextTokens(m.id),
               pillPadding: const EdgeInsets.symmetric(
                 horizontal: 5,
                 vertical: 2,

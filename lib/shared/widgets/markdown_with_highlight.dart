@@ -358,13 +358,19 @@ class _MarkdownWithCodeHighlightState extends State<MarkdownWithCodeHighlight> {
         }
         // Default link appearance
         final cs = Theme.of(ctx).colorScheme;
-        return Text(
-          span.toPlainText(),
-          style: style.copyWith(
-            color: cs.primary,
-            decoration: TextDecoration.none,
+        return MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: () => _handleLinkTap(ctx, url),
+            child: Text(
+              span.toPlainText(),
+              style: style.copyWith(
+                color: cs.primary,
+                decoration: TextDecoration.none,
+              ),
+              textAlign: TextAlign.start,
+            ),
           ),
-          textAlign: TextAlign.start,
         );
       },
       orderedListBuilder: (ctx, no, child, cfg) {
@@ -1944,7 +1950,15 @@ ImageProvider? _imageProviderFor(String src) {
     } catch (_) {}
     return null;
   }
-  final fixed = SandboxPathResolver.fix(src);
+  String path = src;
+  if (src.startsWith('file://')) {
+    try {
+      path = Uri.parse(src).toFilePath(windows: Platform.isWindows);
+    } catch (_) {
+      path = src;
+    }
+  }
+  final fixed = SandboxPathResolver.fix(path);
   final f = File(fixed);
   if (f.existsSync()) {
     return FileImage(f);

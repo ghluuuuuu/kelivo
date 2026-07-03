@@ -881,6 +881,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get assistantEditMaxTokensHint => 'Unlimited';
 
   @override
+  String get assistantEditMaxContextTokensTitle => 'Max Context';
+
+  @override
+  String get assistantEditMaxContextTokensDescription =>
+      'Max context window in tokens. Leave empty to use model default.';
+
+  @override
+  String get assistantEditMaxContextTokensHint => 'Model default';
+
+  @override
   String get assistantEditChatBackgroundTitle => 'Chat Background';
 
   @override
@@ -1383,6 +1393,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get subAgentAlreadyBound => 'Already bound by another assistant';
+
+  @override
+  String get subAgentHasSubAgents => 'Has its own sub-agents';
 
   @override
   String get subAgentCardShowConversation => 'Show sub-agent conversation';

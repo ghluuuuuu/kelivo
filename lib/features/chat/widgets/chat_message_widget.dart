@@ -50,6 +50,24 @@ import '../../../theme/app_font_weights.dart';
 
 final RegExp _urlSchemeRe = RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*:');
 
+/// Format token count with dynamic unit (K, M) to avoid overly long numbers.
+String _formatTokens(int n) {
+  if (n >= 1000000) return '${(n / 1000000).toStringAsFixed(1)}M';
+  if (n >= 1000) return '${(n / 1000).toStringAsFixed(1)}K';
+  return '$n';
+}
+
+/// Format duration in ms with dynamic unit (ms, s, m+s).
+String _formatDuration(int ms) {
+  if (ms >= 60000) {
+    final m = ms ~/ 60000;
+    final s = ((ms % 60000) / 1000).round();
+    return s > 0 ? '${m}m${s}s' : '${m}m';
+  }
+  if (ms >= 1000) return '${(ms / 1000).toStringAsFixed(1)}s';
+  return '${ms}ms';
+}
+
 Uri? _tryNormalizeExternalUri(String raw) {
   var u = raw.trim();
   if (u.isEmpty) return null;
@@ -115,6 +133,100 @@ IconData _toolIconFor(String name, [Map<String, dynamic> args = const {}]) {
     default:
       return Lucide.Wrench;
   }
+}
+
+/// Build a tool icon widget. For sub-agent tools, uses the sub-agent's avatar
+/// from metadata if available; otherwise falls back to the bot icon.
+Widget _buildToolIconWidget(
+  String name,
+  Map<String, dynamic> args, {
+  Map<String, dynamic>? metadata,
+  double size = 16,
+  Color? color,
+  BuildContext? context,
+}) {
+  if (name.startsWith('subagent_')) {
+    final avatar = (metadata?['subAgentAvatar'] as String?)?.trim();
+    if (avatar != null && avatar.isNotEmpty) {
+      return _buildSubAgentAvatarIcon(avatar, size: size);
+    }
+    // No avatar image — show sub-agent initial letter
+    final subName = (metadata?['subAgentName'] as String?)?.trim();
+    final ch = (subName != null && subName.isNotEmpty)
+        ? subName.characters.first.toUpperCase()
+        : 'A';
+    final cs = context != null ? Theme.of(context).colorScheme : ColorScheme.fromSeed(seedColor: Colors.blue);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: cs.primary.withValues(alpha: 0.1),
+        shape: BoxShape.circle,
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        ch,
+        style: TextStyle(
+          fontSize: size * 0.6,
+          fontWeight: FontWeight.bold,
+          color: cs.primary,
+        ),
+      ),
+    );
+  }
+  return Icon(_toolIconFor(name, args), size: size, color: color);
+}
+
+Widget _buildSubAgentAvatarIcon(String avatar, {double size = 16}) {
+  if (avatar.startsWith('http')) {
+    return FutureBuilder<String?>(
+      future: AvatarCache.getPath(avatar),
+      builder: (ctx, snap) {
+        final p = snap.data;
+        if (p != null && File(p).existsSync()) {
+          return ClipOval(
+            child: Image.file(
+              File(p),
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+            ),
+          );
+        }
+        return ClipOval(
+          child: Image.network(
+            avatar,
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => Icon(Lucide.Bot, size: size),
+          ),
+        );
+      },
+    );
+  }
+  if (avatar.startsWith('/') || avatar.contains(':')) {
+    final fixed = SandboxPathResolver.fix(avatar);
+    final f = File(fixed);
+    if (f.existsSync()) {
+      return ClipOval(
+        child: Image.file(f, width: size, height: size, fit: BoxFit.cover),
+      );
+    }
+    return Icon(Lucide.Bot, size: size);
+  }
+  // Emoji or short text label
+  return ClipOval(
+    child: Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      child: Text(
+        avatar,
+        style: TextStyle(fontSize: size * 0.7),
+      ),
+    ),
+  );
 }
 
 IconData? _localToolIconFor(String name, Map<String, dynamic> args) {
@@ -389,11 +501,14 @@ void _showToolDetail(BuildContext context, ToolUIPart part) {
                       padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
                       child: Row(
                         children: [
-                          Icon(
-                            _toolIconFor(part.toolName, part.arguments),
-                            size: 18,
-                            color: cs.primary,
-                          ),
+                        _buildToolIconWidget(
+                          part.toolName,
+                          part.arguments,
+                          metadata: part.metadata,
+                          size: 18,
+                          color: cs.primary,
+                          context: context,
+                        ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
@@ -558,10 +673,13 @@ void _showToolDetail(BuildContext context, ToolUIPart part) {
                 children: [
                   Row(
                     children: [
-                      Icon(
-                        _toolIconFor(part.toolName, part.arguments),
+                      _buildToolIconWidget(
+                        part.toolName,
+                        part.arguments,
+                        metadata: part.metadata,
                         size: 18,
                         color: cs.primary,
+                        context: context,
                       ),
                       const SizedBox(width: 8),
                       Expanded(
@@ -3056,9 +3174,9 @@ Widget _buildMessageBubble({
 /// Inline sub-agent conversation renderer.
 ///
 /// Renders the sub-agent's full conversation flow (task → response, including
-/// internal tool calls) using the same visual style as main conversation
-/// messages: message bubbles for user/assistant text, timeline steps for
-/// internal tool calls.
+/// internal reasoning and tool calls) using the same visual style as main
+/// conversation messages: message bubbles for text, a ChainOfThought-style
+/// card for reasoning + tool timelines.
 class SubAgentInlineConversation extends StatelessWidget {
   const SubAgentInlineConversation({
     super.key,
@@ -3067,15 +3185,8 @@ class SubAgentInlineConversation extends StatelessWidget {
     this.task,
   });
 
-  /// Metadata from ToolUIPart.metadata, containing:
-  /// - `subAgentName`: String
-  /// - `messages`: List of {role, content, type, toolEvents}
   final Map<String, dynamic>? metadata;
-
-  /// Whether the sub-agent is still running (shows loading indicator).
   final bool loading;
-
-  /// The task assigned to the sub-agent (for display).
   final String? task;
 
   @override
@@ -3098,9 +3209,48 @@ class SubAgentInlineConversation extends StatelessWidget {
         defaultTargetPlatform == TargetPlatform.linux;
     final double baseFontSize = isDesktop ? 14.0 : 15.7;
 
+    Widget wrapSelectable(String key, Widget child) {
+      if (!isDesktop) return child;
+      return SelectionArea(key: ValueKey(key), child: child);
+    }
+
+    final events = _mergeSnapshots(messages, task);
+    final rawBlocks = _buildRenderBlocks(events);
+
+    // Merge all thinking blocks into a single one so that the CoT card
+    // collapses/expands all tool & reasoning steps together.
+    final blocks = <_SubAgentRenderBlock>[];
+    final allSteps = <_TimelineStepData>[];
+    bool pendingThinking = false;
+    for (final block in rawBlocks) {
+      if (block.type == _SubAgentBlockType.thinking) {
+        allSteps.addAll(block.steps);
+        pendingThinking = true;
+      } else {
+        if (pendingThinking) {
+          blocks.add(_SubAgentRenderBlock.thinking(List.of(allSteps)));
+          allSteps.clear();
+          pendingThinking = false;
+        }
+        blocks.add(block);
+      }
+    }
+    if (pendingThinking) {
+      blocks.add(_SubAgentRenderBlock.thinking(List.of(allSteps)));
+    }
+
+    // Find the index of the last text block for streaming flag
+    int lastTextBlockIdx = -1;
+    for (int i = blocks.length - 1; i >= 0; i--) {
+      if (blocks[i].type == _SubAgentBlockType.text) {
+        lastTextBlockIdx = i;
+        break;
+      }
+    }
+
     final messageWidgets = <Widget>[];
 
-    // Show task as first item if provided
+    // Task card
     if (task != null && task!.isNotEmpty) {
       messageWidgets.add(
         Padding(
@@ -3121,12 +3271,15 @@ class SubAgentInlineConversation extends StatelessWidget {
                 Icon(Lucide.FileText, size: 14, color: cs.primary),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    task!,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      height: 1.4,
-                      color: cs.onSurface.withValues(alpha: 0.85),
+                  child: wrapSelectable(
+                    'subagent_task_${task.hashCode}',
+                    Text(
+                      task!,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        height: 1.4,
+                        color: cs.onSurface.withValues(alpha: 0.85),
+                      ),
                     ),
                   ),
                 ),
@@ -3136,72 +3289,63 @@ class SubAgentInlineConversation extends StatelessWidget {
         ),
       );
     }
-    for (int i = 0; i < messages.length; i++) {
-      final msg = messages[i];
-      final role = (msg['role'] ?? msg['type'] ?? '').toString();
-      final content = (msg['content'] ?? '').toString();
-      final isUser = role == 'user';
-      final isStreaming = role == 'assistant_streaming';
 
-      // Skip the first user message if we're already showing the task card
-      if (isUser && i == 0 && task != null && task!.isNotEmpty) {
-        continue;
-      }
+    for (int bi = 0; bi < blocks.length; bi++) {
+      final block = blocks[bi];
+      if (block.type == _SubAgentBlockType.text) {
+        final content = block.text!;
+        if (content.trim().isEmpty) continue;
+        final isLastText = bi == lastTextBlockIdx;
+        final isStreaming = loading && isLastText;
 
-      // Internal tool events for this message (collect first to check if we need to render)
-      final toolEventsRaw = msg['toolEvents'];
-      final toolEvents = (toolEventsRaw is List)
-          ? toolEventsRaw
-                .whereType<Map>()
-                .map((m) => Map<String, dynamic>.from(m))
-                .toList()
-          : <Map<String, dynamic>>[];
-
-      // Message bubble (render if has content OR if it's user message OR if it has tool events)
-      if (content.isNotEmpty || isUser || toolEvents.isNotEmpty) {
-        if (content.isNotEmpty) {
-          Widget textWidget;
-          if (settings.enableAssistantMarkdown && !isUser) {
-            textWidget = MarkdownWithCodeHighlight(
-              text: content,
-              baseStyle: TextStyle(fontSize: baseFontSize, height: 1.5),
-              streaming: isStreaming,
-            );
-          } else {
-            textWidget = Text(
-              content,
-              style: TextStyle(
-                fontSize: baseFontSize,
-                height: 1.5,
-                color: cs.onSurface,
-              ),
-            );
-          }
-
-          messageWidgets.add(
-            Padding(
-              padding: EdgeInsets.only(bottom: 8),
-              child: SizedBox(
-                width: double.infinity,
-                child: _buildMessageBubble(
-                  context: context,
-                  isUser: isUser,
-                  child: textWidget,
-                ),
-              ),
+        Widget textWidget;
+        if (settings.enableAssistantMarkdown) {
+          textWidget = MarkdownWithCodeHighlight(
+            text: content,
+            baseStyle: TextStyle(fontSize: baseFontSize, height: 1.5),
+            streaming: isStreaming,
+          );
+        } else {
+          textWidget = Text(
+            content,
+            style: TextStyle(
+              fontSize: baseFontSize,
+              height: 1.5,
+              color: cs.onSurface,
             ),
           );
         }
 
-        // Render tool events immediately after this message
-        if (toolEvents.isNotEmpty) {
-          messageWidgets.add(
-            Padding(
-              padding: EdgeInsets.only(bottom: 8),
-              child: _SubAgentToolEventsTimeline(events: toolEvents),
-            ),
+        // Wrap last text block in streaming motion when loading
+        if (isStreaming) {
+          textWidget = _StreamingAssistantMessageMotion(
+            enabled: true,
+            child: textWidget,
           );
         }
+
+        textWidget = wrapSelectable('subagent_text_$bi', textWidget);
+
+        messageWidgets.add(
+          Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: SizedBox(
+              width: double.infinity,
+              child: _buildMessageBubble(
+                context: context,
+                isUser: false,
+                child: textWidget,
+              ),
+            ),
+          ),
+        );
+      } else if (block.steps.isNotEmpty) {
+        messageWidgets.add(
+          Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: _ChainOfThoughtCard(steps: block.steps),
+          ),
+        );
       }
     }
 
@@ -3237,162 +3381,245 @@ class SubAgentInlineConversation extends StatelessWidget {
       children: messageWidgets,
     );
   }
-}
 
-/// Compact timeline for sub-agent internal tool calls, visually matching
-/// the main conversation's _ChainOfThoughtToolStep style.
-class _SubAgentToolEventsTimeline extends StatelessWidget {
-  const _SubAgentToolEventsTimeline({required this.events});
+  /// Merge progressive snapshot messages into a clean sequence of events.
+  List<_SubAgentEvent> _mergeSnapshots(
+    List<Map<String, dynamic>> messages,
+    String? task,
+  ) {
+    final events = <_SubAgentEvent>[];
+    _SubAgentEventType? lastType;
 
-  final List<Map<String, dynamic>> events;
+    for (int i = 0; i < messages.length; i++) {
+      final msg = messages[i];
+      final role = (msg['role'] ?? msg['type'] ?? '').toString();
+      final isUser = role == 'user';
 
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final fg = _chatSurfaceForegroundPalette(context);
+      if (isUser && i == 0 && task != null && task!.isNotEmpty) {
+        continue;
+      }
 
-    // Pair tool_call with their tool_result (by name, sequential)
-    final steps = <_SubAgentToolEventStep>[];
+      final content = (msg['content'] ?? '').toString().trim();
+      final reasoning = (msg['reasoning'] ?? '').toString().trim();
+      final toolEventsRaw = msg['toolEvents'];
+      final toolEvents = (toolEventsRaw is List)
+          ? toolEventsRaw
+                .whereType<Map>()
+                .map((m) => Map<String, dynamic>.from(m))
+                .toList()
+          : <Map<String, dynamic>>[];
+
+      _SubAgentEventType? type;
+      if (reasoning.isNotEmpty && content.isEmpty && toolEvents.isEmpty) {
+        type = _SubAgentEventType.reasoning;
+      } else if (toolEvents.isNotEmpty && content.isEmpty) {
+        type = _SubAgentEventType.tool;
+      } else if (content.isNotEmpty) {
+        type = _SubAgentEventType.text;
+      } else if (isUser) {
+        type = _SubAgentEventType.text;
+      }
+
+      if (type == null) continue;
+
+      if (type == lastType && events.isNotEmpty) {
+        final last = events.last;
+        if (type == _SubAgentEventType.reasoning) {
+          last.reasoning = reasoning;
+        } else if (type == _SubAgentEventType.tool) {
+          // Merge by type+ID: tool_call and tool_result share the same tool
+          // use ID, so we must use a composite key to avoid tool_result
+          // overwriting tool_call (which carries the arguments).
+          final merged = <String, Map<String, dynamic>>{};
+          for (final e in last.toolEvents) {
+            final key =
+                '${(e['type'] ?? '').toString()}_${(e['id'] ?? '').toString()}';
+            merged[key] = e;
+          }
+          for (final e in toolEvents) {
+            final key =
+                '${(e['type'] ?? '').toString()}_${(e['id'] ?? '').toString()}';
+            merged[key] = e;
+          }
+          last.toolEvents = merged.values.toList();
+        } else if (type == _SubAgentEventType.text) {
+          last.text = content;
+        }
+      } else {
+        events.add(_SubAgentEvent(
+          type: type,
+          text: type == _SubAgentEventType.text ? content : '',
+          reasoning: type == _SubAgentEventType.reasoning ? reasoning : '',
+          toolEvents: type == _SubAgentEventType.tool ? toolEvents : const [],
+        ));
+        lastType = type;
+      }
+    }
+
+    return events;
+  }
+
+  /// Build render blocks from the merged event sequence.
+  List<_SubAgentRenderBlock> _buildRenderBlocks(List<_SubAgentEvent> events) {
+    final blocks = <_SubAgentRenderBlock>[];
+    final pendingSteps = <_TimelineStepData>[];
+    int reasoningCount = 0;
+    int toolCount = 0;
+
+    void flushSteps() {
+      if (pendingSteps.isNotEmpty) {
+        blocks.add(_SubAgentRenderBlock.thinking(List.of(pendingSteps)));
+        pendingSteps.clear();
+      }
+    }
+
+    for (final event in events) {
+      if (event.type == _SubAgentEventType.text) {
+        flushSteps();
+        if (event.text.isNotEmpty) {
+          blocks.add(_SubAgentRenderBlock.text(event.text));
+        }
+      } else if (event.type == _SubAgentEventType.reasoning) {
+        pendingSteps.add(_TimelineStepData.reasoning(
+          reasoning: ReasoningSegment(
+            text: event.reasoning,
+            expanded: false,
+            loading: false,
+          ),
+          reasoningCountAfter: ++reasoningCount,
+          toolCountAfter: toolCount,
+        ));
+      } else if (event.type == _SubAgentEventType.tool) {
+        final steps = _pairToolEvents(event.toolEvents);
+        for (final step in steps) {
+          pendingSteps.add(_TimelineStepData.tool(
+            tool: step,
+            reasoningCountAfter: reasoningCount,
+            toolCountAfter: ++toolCount,
+          ));
+        }
+      }
+    }
+    flushSteps();
+
+    return blocks;
+  }
+
+  /// Convert raw tool events (tool_call + tool_result) into ToolUIPart list.
+  List<ToolUIPart> _pairToolEvents(List<Map<String, dynamic>> events) {
+    final steps = <_SubAgentToolPair>[];
     for (final e in events) {
       final type = (e['type'] ?? '').toString();
+      final id = (e['id'] ?? '').toString();
       if (type == 'tool_call') {
-        steps.add(_SubAgentToolEventStep(
+        steps.add(_SubAgentToolPair(
+          id: id,
           name: (e['name'] ?? '').toString(),
-          arguments: (e['arguments'] as Map?)?.cast<String, dynamic>() ?? const {},
+          arguments:
+              (e['arguments'] as Map?)?.cast<String, dynamic>() ?? const {},
           result: null,
         ));
       } else if (type == 'tool_result') {
-        // Attach to the last matching call, or add standalone
         final name = (e['name'] ?? '').toString();
         final content = (e['content'] ?? '').toString();
+        final durationMs = (e['durationMs'] as num?)?.toInt();
         int matchIdx = -1;
-        for (int i = steps.length - 1; i >= 0; i--) {
-          if (steps[i].name == name && steps[i].result == null) {
-            matchIdx = i;
-            break;
+        if (id.isNotEmpty) {
+          for (int i = steps.length - 1; i >= 0; i--) {
+            if (steps[i].id == id && steps[i].result == null) {
+              matchIdx = i;
+              break;
+            }
+          }
+        }
+        if (matchIdx < 0) {
+          for (int i = steps.length - 1; i >= 0; i--) {
+            if (steps[i].name == name && steps[i].result == null) {
+              matchIdx = i;
+              break;
+            }
           }
         }
         if (matchIdx >= 0) {
-          steps[matchIdx] = _SubAgentToolEventStep(
+          steps[matchIdx] = _SubAgentToolPair(
+            id: steps[matchIdx].id,
             name: steps[matchIdx].name,
             arguments: steps[matchIdx].arguments,
             result: content,
+            durationMs: durationMs,
           );
         } else {
-          steps.add(_SubAgentToolEventStep(
+          steps.add(_SubAgentToolPair(
+            id: id,
             name: name,
             arguments: const {},
             result: content,
+            durationMs: durationMs,
           ));
         }
       }
     }
 
-    return Padding(
-      padding: const EdgeInsets.only(left: 4, top: 4, bottom: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (int i = 0; i < steps.length; i++)
-            _SubAgentToolEventRow(
-              step: steps[i],
-              isFirst: i == 0,
-              isLast: i == steps.length - 1,
-            ),
-        ],
-      ),
-    );
+    return steps
+        .map((s) => ToolUIPart(
+              id: s.id,
+              toolName: s.name,
+              arguments: s.arguments,
+              content: s.result,
+              loading: s.result == null,
+              durationMs: s.durationMs,
+            ))
+        .toList();
   }
 }
 
-class _SubAgentToolEventStep {
+// ── Sub-agent helper types ──
+
+enum _SubAgentEventType { reasoning, text, tool }
+
+class _SubAgentEvent {
+  _SubAgentEventType type;
+  String text;
+  String reasoning;
+  List<Map<String, dynamic>> toolEvents;
+
+  _SubAgentEvent({
+    required this.type,
+    required this.text,
+    required this.reasoning,
+    required this.toolEvents,
+  });
+}
+
+enum _SubAgentBlockType { text, thinking }
+
+class _SubAgentRenderBlock {
+  const _SubAgentRenderBlock.text(this.text)
+    : type = _SubAgentBlockType.text,
+      steps = const <_TimelineStepData>[];
+
+  const _SubAgentRenderBlock.thinking(this.steps)
+    : type = _SubAgentBlockType.thinking,
+      text = null;
+
+  final _SubAgentBlockType type;
+  final String? text;
+  final List<_TimelineStepData> steps;
+}
+
+class _SubAgentToolPair {
+  final String id;
   final String name;
   final Map<String, dynamic> arguments;
   final String? result;
-  const _SubAgentToolEventStep({
+  final int? durationMs;
+  const _SubAgentToolPair({
+    required this.id,
     required this.name,
     required this.arguments,
     required this.result,
+    this.durationMs,
   });
-}
-
-class _SubAgentToolEventRow extends StatefulWidget {
-  const _SubAgentToolEventRow({
-    required this.step,
-    required this.isFirst,
-    required this.isLast,
-  });
-
-  final _SubAgentToolEventStep step;
-  final bool isFirst;
-  final bool isLast;
-
-  @override
-  State<_SubAgentToolEventRow> createState() => _SubAgentToolEventRowState();
-}
-
-class _SubAgentToolEventRowState extends State<_SubAgentToolEventRow> {
-  bool _expanded = false; // Start collapsed
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final fg = _chatSurfaceForegroundPalette(context);
-    final bool hasResult = widget.step.result != null && widget.step.result!.isNotEmpty;
-
-    // Compact argument summary
-    String argsSummary = '';
-    if (widget.step.arguments.isNotEmpty) {
-      final entries = widget.step.arguments.entries.take(2).map((e) {
-        final v = e.value?.toString() ?? '';
-        final truncated = v.length > 40 ? '${v.substring(0, 40)}...' : v;
-        return '${e.key}: $truncated';
-      });
-      argsSummary = entries.join(', ');
-      if (widget.step.arguments.length > 2) argsSummary += ' ...';
-    }
-
-    return _TimelineStepShell(
-      icon: Icon(
-        hasResult ? Lucide.Check : Lucide.Wrench,
-        size: 14,
-        color: fg.strong,
-      ),
-      label: Text(
-        argsSummary.isNotEmpty ? '${widget.step.name} ($argsSummary)' : widget.step.name,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: AppFontWeights.semibold,
-          color: fg.strong,
-        ),
-      ),
-      isFirst: widget.isFirst,
-      isLast: widget.isLast,
-      onTap: hasResult ? () => setState(() => _expanded = !_expanded) : null,
-      indicator: hasResult
-          ? Icon(
-              _expanded ? Lucide.ChevronUp : Lucide.ChevronDown,
-              size: 14,
-              color: fg.muted,
-            )
-          : null,
-      content: hasResult
-          ? Text(
-              widget.step.result!,
-              maxLines: _expanded ? null : 4,
-              overflow: _expanded ? null : TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11,
-                height: 1.4,
-                color: fg.body,
-              ),
-            )
-          : null,
-      contentVisible: hasResult && _expanded,
-    );
-  }
 }
 
 class _ChatSurfaceForegroundPalette {
@@ -3700,6 +3927,7 @@ class ToolUIPart {
   final String? content; // null means still loading/result not yet available
   final bool loading;
   final Map<String, dynamic>? metadata;
+  final int? durationMs;
   const ToolUIPart({
     required this.id,
     required this.toolName,
@@ -3707,6 +3935,7 @@ class ToolUIPart {
     this.content,
     this.loading = false,
     this.metadata,
+    this.durationMs,
   });
 }
 
@@ -4439,11 +4668,23 @@ class _ChainOfThoughtToolStepState extends State<_ChainOfThoughtToolStep> {
             color: fg.strong,
           )
         : widget.part.loading && !isPendingApproval
-        ? LoadingIndicator(height: 12, dotSize: 3, spacing: 2, color: fg.strong)
-        : Icon(
-            _iconFor(widget.part.toolName, widget.part.arguments),
+        ? (_isSubAgent
+            ? _buildToolIconWidget(
+                widget.part.toolName,
+                widget.part.arguments,
+                metadata: widget.part.metadata,
+                size: 16,
+                color: fg.strong,
+                context: context,
+              )
+            : LoadingIndicator(height: 12, dotSize: 3, spacing: 2, color: fg.strong))
+        : _buildToolIconWidget(
+            widget.part.toolName,
+            widget.part.arguments,
+            metadata: widget.part.metadata,
             size: 16,
             color: fg.strong,
+            context: context,
           );
 
     final title = _titleFor(
@@ -4453,12 +4694,24 @@ class _ChainOfThoughtToolStepState extends State<_ChainOfThoughtToolStep> {
       isResult: !widget.part.loading && !isPendingApproval,
     );
 
-    // For sub-agents, extract elapsed time from metadata
-    final elapsedMs = _isSubAgent
-        ? (widget.part.metadata?['elapsedMs'] as int?)
-        : null;
-    final elapsedText = elapsedMs != null
-        ? ' • ${(elapsedMs / 1000).toStringAsFixed(1)}s'
+    // For sub-agents, extract token/time metadata
+    Map<String, dynamic>? subAgentUsage;
+    int? elapsedMs;
+    if (_isSubAgent) {
+      final raw = widget.part.metadata?['subAgentUsage'];
+      if (raw is Map) {
+        subAgentUsage = Map<String, dynamic>.from(raw);
+      }
+      elapsedMs = widget.part.metadata?['elapsedMs'] as int?;
+    }
+    final subAgentTotalTokens =
+        (subAgentUsage?['totalTokens'] as num?)?.toInt();
+    final tokenText =
+        subAgentTotalTokens != null && subAgentTotalTokens > 0
+            ? ' • ${_formatTokens(subAgentTotalTokens)} tokens'
+            : '';
+    final elapsedText = elapsedMs != null && elapsedMs > 0
+        ? ' • ${_formatDuration(elapsedMs)}'
         : '';
 
     final label = _Shimmer(
@@ -4477,10 +4730,32 @@ class _ChainOfThoughtToolStepState extends State<_ChainOfThoughtToolStep> {
               ),
             ),
           ),
-          if (_isSubAgent && elapsedText.isNotEmpty && !widget.part.loading) ...[
+          if (_isSubAgent && tokenText.isNotEmpty) ...[
+            const SizedBox(width: 4),
+            Text(
+              tokenText,
+              style: TextStyle(
+                fontSize: 11,
+                color: fg.muted,
+              ),
+            ),
+          ],
+          if (_isSubAgent && elapsedText.isNotEmpty) ...[
             const SizedBox(width: 4),
             Text(
               elapsedText,
+              style: TextStyle(
+                fontSize: 11,
+                color: fg.muted,
+              ),
+            ),
+          ],
+          if (!_isSubAgent && !_isAskUser &&
+              widget.part.durationMs != null &&
+              widget.part.durationMs! > 0) ...[
+            const SizedBox(width: 4),
+            Text(
+              ' • ${_formatDuration(widget.part.durationMs!)}',
               style: TextStyle(
                 fontSize: 11,
                 color: fg.muted,
@@ -4689,10 +4964,6 @@ class _ToolCallItemState extends State<_ToolCallItem> {
     }
   }
 
-  IconData _iconFor(String name, Map<String, dynamic> args) {
-    return _toolIconFor(name, args);
-  }
-
   String _titleFor(
     BuildContext context,
     String name,
@@ -4800,10 +5071,13 @@ class _ToolCallItemState extends State<_ToolCallItem> {
                     width: 18,
                     height: 18,
                     child: Center(
-                      child: Icon(
-                        _iconFor(widget.part.toolName, widget.part.arguments),
+                      child: _buildToolIconWidget(
+                        widget.part.toolName,
+                        widget.part.arguments,
+                        metadata: widget.part.metadata,
                         size: 18,
                         color: fg.strong,
+                        context: context,
                       ),
                     ),
                   ),
@@ -5029,13 +5303,13 @@ class _ToolCallItemState extends State<_ToolCallItem> {
                         padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
                         child: Row(
                           children: [
-                            Icon(
-                              _iconFor(
-                                widget.part.toolName,
-                                widget.part.arguments,
-                              ),
+                            _buildToolIconWidget(
+                              widget.part.toolName,
+                              widget.part.arguments,
+                              metadata: widget.part.metadata,
                               size: 18,
                               color: cs.primary,
+                              context: context,
                             ),
                             const SizedBox(width: 8),
                             Expanded(
@@ -5206,10 +5480,13 @@ class _ToolCallItemState extends State<_ToolCallItem> {
                   children: [
                     Row(
                       children: [
-                        Icon(
-                          _iconFor(widget.part.toolName, widget.part.arguments),
+                        _buildToolIconWidget(
+                          widget.part.toolName,
+                          widget.part.arguments,
+                          metadata: widget.part.metadata,
                           size: 18,
                           color: cs.primary,
+                          context: context,
                         ),
                         const SizedBox(width: 8),
                         Expanded(

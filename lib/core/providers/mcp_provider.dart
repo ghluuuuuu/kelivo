@@ -251,6 +251,10 @@ class McpProvider extends ChangeNotifier {
   List<McpServerConfig> _servers = [];
   // Reconnect bookkeeping to avoid duplicate concurrent retries
   final Set<String> _reconnecting = <String>{};
+  // Per-server locks to serialise callTool/disconnect and prevent
+  // "Cannot add new events after calling close" races when multiple
+  // sub-agents call the same MCP server in parallel.
+  final Map<String, Future> _callLocks = {};
   // Heartbeat timers for live-connection health checks
   final Map<String, Timer> _heartbeats = <String, Timer>{};
   Duration _requestTimeout = const Duration(seconds: 30);
@@ -1321,6 +1325,36 @@ class McpProvider extends ChangeNotifier {
   }
 
   Future<mcp.CallToolResult?> callTool(
+    String serverId,
+    String toolName,
+    Map<String, dynamic> args,
+  ) async {
+    // Serialise calls per-server to prevent disconnect/reconnect races
+    // when multiple sub-agents call the same MCP server in parallel.
+    final prev = _callLocks[serverId];
+    final completer = Completer<mcp.CallToolResult?>();
+    _callLocks[serverId] = prev == null
+        ? completer.future
+        : prev.then((_) => completer.future);
+
+    if (prev != null) {
+      try {
+        await prev;
+      } catch (_) {}
+    }
+
+    try {
+      return await _callToolInner(serverId, toolName, args);
+    } finally {
+      completer.complete(null);
+      // Remove lock only if it's still ours
+      if (_callLocks[serverId] == completer.future) {
+        _callLocks.remove(serverId);
+      }
+    }
+  }
+
+  Future<mcp.CallToolResult?> _callToolInner(
     String serverId,
     String toolName,
     Map<String, dynamic> args,

@@ -263,8 +263,9 @@ class ToolHandlerService {
 
     for (final subId in assistant.subAgentIds) {
       // Cycle detection: skip sub-agents already in the ancestor chain
-      if (subAgentContext != null && subAgentContext.wouldCycle(subId))
+      if (subAgentContext != null && subAgentContext.wouldCycle(subId)) {
         continue;
+      }
 
       final subAssistant = ap.getById(subId);
       if (subAssistant == null) continue;
@@ -471,8 +472,45 @@ class ToolHandlerService {
       }
     }
 
+    final allowedToolNames = <String>{
+      if (assistant?.searchEnabled == true) SearchToolService.toolName,
+      if (assistant?.enableMemory == true) ...const {
+        'create_memory',
+        'edit_memory',
+        'delete_memory',
+      },
+      ...?assistant?.localToolIds,
+      ...subAgentToolNameMap.keys,
+      ...toolSvc
+          .listAvailableToolsForAssistant(mcp, assistantProvider, assistant?.id)
+          .map((t) => t.name),
+    };
+
     return (name, args, {toolCallId}) async {
       try {
+        bool isCancelled() =>
+            subAgentContext != null &&
+            subAgentContext.registry.isCancelled(subAgentContext.parentRequestId);
+
+        if (isCancelled()) {
+          return _toolError(
+            error: 'cancelled',
+            message: 'The parent assistant request was cancelled.',
+            tool: name,
+          );
+        }
+
+        if (!allowedToolNames.contains(name)) {
+          return _toolError(
+            error: 'tool_not_enabled',
+            message:
+                'The tool "$name" is not enabled or not available for the current assistant.',
+            tool: name,
+            instruction:
+                'Choose one of the enabled tools exposed in this turn, or answer without this tool.',
+          );
+        }
+
         // Sub-agent tools — checked first so delegation takes priority
         if (subAgentToolNameMap.containsKey(name)) {
           final subAssistantId = subAgentToolNameMap[name]!;
@@ -517,11 +555,27 @@ class ToolHandlerService {
             task: task,
             toolCallId: toolCallId,
           );
+          if (isCancelled()) {
+            return _toolError(
+              error: 'cancelled',
+              message: 'The parent assistant request was cancelled.',
+              tool: name,
+            );
+          }
           // Store metadata for UI rendering via side-channel
           setSubAgentMetadata(toolCallId, {
             'subAgentName': result.assistantName,
+            'subAgentAvatar': subAssistant.avatar,
             'messages': result.messages,
             if (result.error != null) 'error': result.error,
+            if (result.elapsedMs != null) 'elapsedMs': result.elapsedMs,
+            if (result.usage != null)
+              'subAgentUsage': {
+                'promptTokens': result.usage!.promptTokens,
+                'completionTokens': result.usage!.completionTokens,
+                'cachedTokens': result.usage!.cachedTokens,
+                'totalTokens': result.usage!.totalTokens,
+              },
           });
           return result.text;
         }

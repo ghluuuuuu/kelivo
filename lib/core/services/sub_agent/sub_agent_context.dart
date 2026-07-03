@@ -72,8 +72,10 @@ class SubAgentContext {
 class SubAgentCancellationRegistry {
   final Map<String, Set<String>> _activeByParent = {};
   final Map<String, String> _parentOf = {};
+  final Set<String> _cancelled = <String>{};
 
   void register(String parentRequestId, String subAgentRequestId) {
+    _cancelled.remove(subAgentRequestId);
     _activeByParent
         .putIfAbsent(parentRequestId, () => <String>{})
         .add(subAgentRequestId);
@@ -81,6 +83,7 @@ class SubAgentCancellationRegistry {
   }
 
   void unregister(String subAgentRequestId) {
+    _cancelled.remove(subAgentRequestId);
     final parent = _parentOf.remove(subAgentRequestId);
     if (parent != null) {
       _activeByParent[parent]?.remove(subAgentRequestId);
@@ -95,10 +98,13 @@ class SubAgentCancellationRegistry {
     final ids = _activeByParent.remove(parentRequestId);
     if (ids == null) return;
     for (final id in ids) {
+      _cancelled.add(id);
       _parentOf.remove(id);
       ChatApiService.cancelRequest(id);
     }
   }
+
+  bool isCancelled(String requestId) => _cancelled.contains(requestId);
 
   @visibleForTesting
   bool hasActiveForParent(String parentRequestId) =>

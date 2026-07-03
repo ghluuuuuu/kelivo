@@ -6878,7 +6878,14 @@ class _ModelRow extends StatelessWidget {
               const SizedBox(width: 8),
             ],
             if (!isSelectionMode) ...[
-              ModelCapsulesRow(model: info),
+              ModelCapsulesRow(
+                model: info,
+                maxContextTokens: () {
+                  final v = ov?['maxContextTokens'];
+                  if (v is num) return v.toInt();
+                  return ModelRegistry.inferMaxContextTokens(baseId);
+                }(),
+              ),
               const SizedBox(width: 8),
               _IconBtn(
                 icon: lucide.Lucide.Settings2,

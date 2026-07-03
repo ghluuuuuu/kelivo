@@ -59,6 +59,37 @@ class _ModelFetchDialogBodyState extends State<_ModelFetchDialogBody> {
   List<ModelInfo> _items = const [];
   final Map<String, bool> _collapsed = <String, bool>{};
 
+  /// Add a model id to the provider's model list and auto-populate
+  /// maxContextTokens in modelOverrides if not already set.
+  Future<void> _addModel(ProviderConfig old, String modelId) async {
+    final list = old.models.toList()..add(modelId);
+    final ov = Map<String, dynamic>.from(old.modelOverrides);
+    if (!ov.containsKey(modelId)) {
+      final inferred = ModelRegistry.inferMaxContextTokens(modelId) ?? 128000;
+      ov[modelId] = {'maxContextTokens': inferred};
+    }
+    await context.read<SettingsProvider>().setProviderConfig(
+      widget.providerKey,
+      old.copyWith(models: list, modelOverrides: ov),
+    );
+  }
+
+  /// Add multiple model ids at once, auto-populating maxContextTokens.
+  Future<void> _addModels(ProviderConfig old, List<String> ids) async {
+    final list = old.models.toSet()..addAll(ids);
+    final ov = Map<String, dynamic>.from(old.modelOverrides);
+    for (final id in ids) {
+      if (!ov.containsKey(id)) {
+        final inferred = ModelRegistry.inferMaxContextTokens(id) ?? 128000;
+        ov[id] = {'maxContextTokens': inferred};
+      }
+    }
+    await context.read<SettingsProvider>().setProviderConfig(
+      widget.providerKey,
+      old.copyWith(models: list.toList(), modelOverrides: ov),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -321,16 +352,26 @@ class _ModelFetchDialogBodyState extends State<_ModelFetchDialogBody> {
                                             );
                                           } else {
                                             // Select all filtered
-                                            final setIds = cfg.models.toSet();
-                                            setIds.addAll(
-                                              filtered.map((m) => m.id),
-                                            );
-                                            await settings.setProviderConfig(
-                                              widget.providerKey,
-                                              cfg.copyWith(
-                                                models: setIds.toList(),
-                                              ),
-                                            );
+                                            final toAdd = filtered
+                                                .where(
+                                                  (m) => !cfg.models.contains(m.id),
+                                                )
+                                                .map((m) => m.id)
+                                                .toList();
+                                            if (toAdd.isNotEmpty) {
+                                              await _addModels(cfg, toAdd);
+                                            } else {
+                                              final setIds = cfg.models.toSet()
+                                                ..addAll(
+                                                  filtered.map((m) => m.id),
+                                                );
+                                              await settings.setProviderConfig(
+                                                widget.providerKey,
+                                                cfg.copyWith(
+                                                  models: setIds.toList(),
+                                                ),
+                                              );
+                                            }
                                           }
                                           if (mounted) setState(() {});
                                         },
@@ -376,19 +417,25 @@ class _ModelFetchDialogBodyState extends State<_ModelFetchDialogBody> {
                                         ];
                                         if (filtered.isEmpty) return;
                                         final current = cfg.models.toSet();
+                                        final toAdd = <String>[];
                                         for (final m in filtered) {
                                           if (current.contains(m.id)) {
                                             current.remove(m.id);
                                           } else {
                                             current.add(m.id);
+                                            toAdd.add(m.id);
                                           }
                                         }
-                                        await settings.setProviderConfig(
-                                          widget.providerKey,
-                                          cfg.copyWith(
-                                            models: current.toList(),
-                                          ),
-                                        );
+                                        if (toAdd.isNotEmpty) {
+                                          await _addModels(cfg, toAdd);
+                                        } else {
+                                          await settings.setProviderConfig(
+                                            widget.providerKey,
+                                            cfg.copyWith(
+                                              models: current.toList(),
+                                            ),
+                                          );
+                                        }
                                         if (mounted) setState(() {});
                                       },
                                     ),
@@ -578,13 +625,7 @@ class _ModelFetchDialogBodyState extends State<_ModelFetchDialogBody> {
                                   .map((m) => m.id)
                                   .toList();
                               if (toAdd.isNotEmpty) {
-                                final set = old.models.toSet()..addAll(toAdd);
-                                await context
-                                    .read<SettingsProvider>()
-                                    .setProviderConfig(
-                                      widget.providerKey,
-                                      old.copyWith(models: set.toList()),
-                                    );
+                                await _addModels(old, toAdd);
                               }
                             }
                             if (mounted) setState(() {});
@@ -652,7 +693,22 @@ class _ModelFetchDialogBodyState extends State<_ModelFetchDialogBody> {
                   constraints: const BoxConstraints(maxWidth: 300),
                   child: Align(
                     alignment: Alignment.centerRight,
-                    child: ModelCapsulesRow(model: m),
+                    child: ModelCapsulesRow(
+                      model: m,
+                      maxContextTokens: () {
+                        final cfg = context.read<SettingsProvider>()
+                            .getProviderConfig(
+                              widget.providerKey,
+                              defaultName: widget.providerDisplayName,
+                            );
+                        final ov = cfg.modelOverrides[m.id];
+                        if (ov is Map) {
+                          final v = ov['maxContextTokens'];
+                          if (v is num) return v.toInt();
+                        }
+                        return ModelRegistry.inferMaxContextTokens(m.id);
+                      }(),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -669,16 +725,16 @@ class _ModelFetchDialogBodyState extends State<_ModelFetchDialogBody> {
                           widget.providerKey,
                           defaultName: widget.providerDisplayName,
                         );
-                    final list = old.models.toList();
                     if (added) {
-                      list.removeWhere((e) => e == m.id);
+                      final list = old.models.toList()
+                        ..removeWhere((e) => e == m.id);
+                      await context.read<SettingsProvider>().setProviderConfig(
+                        widget.providerKey,
+                        old.copyWith(models: list),
+                      );
                     } else {
-                      list.add(m.id);
+                      await _addModel(old, m.id);
                     }
-                    await context.read<SettingsProvider>().setProviderConfig(
-                      widget.providerKey,
-                      old.copyWith(models: list),
-                    );
                     if (mounted) setState(() {});
                   },
                   icon: Icon(

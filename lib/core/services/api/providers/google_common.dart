@@ -1409,41 +1409,14 @@ Stream<ChatStreamChunk> _sendGoogleStream(
                       ),
                     ],
                   );
-                  String resText = '';
-                  if (onToolCall != null) {
-                    resText = await onToolCall(name, args, toolCallId: id);
-                    yield ChatStreamChunk(
-                      content: '',
-                      isDone: false,
-                      totalTokens: totalTokens,
-                      usage: usage,
-                      toolResults: [
-                        ToolResultInfo(
-                          id: id,
-                          name: name,
-                          arguments: args,
-                          content: resText,
-                          metadata: {
-                            'google': {
-                              'part': rawPart,
-                              if (thoughtSigKey != null &&
-                                  thoughtSigVal != null)
-                                'thoughtSigKey': thoughtSigKey,
-                              if (thoughtSigKey != null &&
-                                  thoughtSigVal != null)
-                                'thoughtSigVal': thoughtSigVal,
-                            },
-                          },
-                        ),
-                      ],
-                    );
-                  }
+                  // Tool execution is deferred to after the stream ends
+                  // so all tool calls can run in parallel via executeToolCallsParallel
                   final call = <String, dynamic>{
                     'id': id,
                     'apiId': apiId,
                     'name': name,
                     'args': args,
-                    'result': resText,
+                    'result': '',
                     'thoughtSigKey': thoughtSigKey,
                     'thoughtSigVal': thoughtSigVal,
                     'part': rawPart,
@@ -1603,6 +1576,63 @@ Stream<ChatStreamChunk> _sendGoogleStream(
         usage: usage,
       );
       return;
+    }
+
+    // Execute all collected tool calls in parallel
+    if (calls.isNotEmpty && onToolCall != null) {
+      final settled = await executeToolCallsParallel(
+        [
+          for (final c in calls)
+            ToolCallRequest(
+              id: (c['id'] ?? '').toString(),
+              name: (c['name'] ?? '').toString(),
+              args: (c['args'] as Map<String, dynamic>? ?? const {}),
+            ),
+        ],
+        onToolCall,
+      );
+      // Map results back to calls
+      for (int i = 0; i < calls.length && i < settled.length; i++) {
+        calls[i]['result'] = settled[i].content;
+      }
+      // Yield all tool results to UI
+      final resultsInfo = <ToolResultInfo>[];
+      for (final s in settled) {
+        // Find the matching call to get metadata
+        final call = calls.firstWhere(
+          (c) => c['id'] == s.id,
+          orElse: () => <String, dynamic>{},
+        );
+        final thoughtSigKey = call['thoughtSigKey'] as String?;
+        final thoughtSigVal = call['thoughtSigVal'];
+        final rawPart = call['part'];
+        resultsInfo.add(
+          ToolResultInfo(
+            id: s.id,
+            name: s.name,
+            arguments: s.args,
+            content: s.content,
+            metadata: {
+              'google': {
+                if (rawPart != null) 'part': rawPart,
+                if (thoughtSigKey != null && thoughtSigVal != null)
+                  'thoughtSigKey': thoughtSigKey,
+                if (thoughtSigKey != null && thoughtSigVal != null)
+                  'thoughtSigVal': thoughtSigVal,
+              },
+            },
+          ),
+        );
+      }
+      if (resultsInfo.isNotEmpty) {
+        yield ChatStreamChunk(
+          content: '',
+          isDone: false,
+          totalTokens: totalTokens,
+          usage: usage,
+          toolResults: resultsInfo,
+        );
+      }
     }
 
     // Append model functionCall(s) and user functionResponse(s) to conversation, then loop

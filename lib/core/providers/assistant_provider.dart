@@ -346,57 +346,94 @@ class AssistantProvider extends ChangeNotifier {
   }) async {
     final idx = _assistants.indexWhere((a) => a.id == id);
     if (idx == -1) return null;
-    final source = _assistants[idx];
-    final newId = const Uuid().v4();
 
-    final avatarCopy = await _duplicateLocalFile(
-      source.avatar,
-      isAvatar: true,
-      newId: newId,
-    );
-    final backgroundCopy = await _duplicateLocalFile(
-      source.background,
-      isAvatar: false,
-      newId: newId,
-    );
+    // Map from old ID to new ID for all duplicated assistants
+    final idMapping = <String, String>{};
+    // List of new assistants to add
+    final newAssistants = <Assistant>[];
 
-    final copy = source.copyWith(
-      id: newId,
-      name: _buildCopyName(source, l10n),
-      avatar: avatarCopy,
-      background: backgroundCopy,
-      mcpServerIds: List<String>.of(source.mcpServerIds),
-      localToolIds: List<String>.of(source.localToolIds),
-      subAgentIds: List<String>.of(source.subAgentIds),
-      customHeaders: source.customHeaders
-          .map((e) => Map<String, String>.from(e))
-          .toList(),
-      customBody: source.customBody
-          .map((e) => Map<String, String>.from(e))
-          .toList(),
-      presetMessages: source.presetMessages
-          .map((m) => PresetMessage(role: m.role, content: m.content))
-          .toList(),
-      regexRules: source.regexRules
-          .map(
-            (r) => AssistantRegex(
-              id: const Uuid().v4(),
-              name: r.name,
-              pattern: r.pattern,
-              replacement: r.replacement,
-              scopes: List<AssistantRegexScope>.of(r.scopes),
-              visualOnly: r.visualOnly,
-              replaceOnly: r.replaceOnly,
-              enabled: r.enabled,
-            ),
-          )
-          .toList(),
-    );
+    // Recursively duplicate an assistant and its sub-agents
+    Future<Assistant> duplicateRecursive(String sourceId) async {
+      // If already duplicated, return the cached new ID
+      if (idMapping.containsKey(sourceId)) {
+        return newAssistants.firstWhere((a) => a.id == idMapping[sourceId]);
+      }
 
-    _assistants.insert(idx + 1, copy);
+      final sourceIdx = _assistants.indexWhere((a) => a.id == sourceId);
+      if (sourceIdx == -1) {
+        throw StateError('Assistant $sourceId not found');
+      }
+      final source = _assistants[sourceIdx];
+      final newId = const Uuid().v4();
+      idMapping[sourceId] = newId;
+
+      // First recursively duplicate all sub-agents
+      final newSubAgentIds = <String>[];
+      for (final subId in source.subAgentIds) {
+        final duplicatedSub = await duplicateRecursive(subId);
+        newSubAgentIds.add(duplicatedSub.id);
+      }
+
+      final avatarCopy = await _duplicateLocalFile(
+        source.avatar,
+        isAvatar: true,
+        newId: newId,
+      );
+      final backgroundCopy = await _duplicateLocalFile(
+        source.background,
+        isAvatar: false,
+        newId: newId,
+      );
+
+      final copy = source.copyWith(
+        id: newId,
+        name: _buildCopyName(source, l10n),
+        avatar: avatarCopy,
+        background: backgroundCopy,
+        mcpServerIds: List<String>.of(source.mcpServerIds),
+        localToolIds: List<String>.of(source.localToolIds),
+        subAgentIds: newSubAgentIds,
+        customHeaders: source.customHeaders
+            .map((e) => Map<String, String>.from(e))
+            .toList(),
+        customBody: source.customBody
+            .map((e) => Map<String, String>.from(e))
+            .toList(),
+        presetMessages: source.presetMessages
+            .map((m) => PresetMessage(role: m.role, content: m.content))
+            .toList(),
+        regexRules: source.regexRules
+            .map(
+              (r) => AssistantRegex(
+                id: const Uuid().v4(),
+                name: r.name,
+                pattern: r.pattern,
+                replacement: r.replacement,
+                scopes: List<AssistantRegexScope>.of(r.scopes),
+                visualOnly: r.visualOnly,
+                replaceOnly: r.replaceOnly,
+                enabled: r.enabled,
+              ),
+            )
+            .toList(),
+      );
+
+      newAssistants.add(copy);
+      return copy;
+    }
+
+    // Start duplication from the root assistant
+    await duplicateRecursive(id);
+
+    // Insert all new assistants right after the original position
+    int insertPos = idx + 1;
+    for (final newAssistant in newAssistants) {
+      _assistants.insert(insertPos++, newAssistant);
+    }
+
     await _persist();
     notifyListeners();
-    return copy.id;
+    return idMapping[id];
   }
 
   Future<void> updateAssistant(Assistant updated) async {

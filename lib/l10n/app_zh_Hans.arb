@@ -403,6 +403,7 @@
   "subAgentsSheetSubtitle": "此助手可以委派任务的助手",
   "subAgentsNoCandidatesMessage": "没有其他可用助手",
   "subAgentAlreadyBound": "已被其他助手绑定",
+  "subAgentHasSubAgents": "有自己的子助手",
   "subAgentCardShowConversation": "展开子助手对话",
   "subAgentCardHideConversation": "收起子助手对话",
   "subAgentCardTaskLabel": "任务",

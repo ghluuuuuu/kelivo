@@ -50,6 +50,61 @@ class ModelRegistry {
     caseSensitive: false,
   );
 
+  /// Infer max context tokens from model id by matching known model patterns.
+  /// Returns null if unknown.
+  static int? inferMaxContextTokens(String rawId) {
+    final id = rawId.toLowerCase();
+
+    // Claude family
+    if (RegExp(r'claude.*4').hasMatch(id) ||
+        RegExp(r'claude.*3[._-]5').hasMatch(id) ||
+        RegExp(r'claude.*sonnet.*4').hasMatch(id) ||
+        RegExp(r'claude.*opus.*4').hasMatch(id) ||
+        RegExp(r'claude.*haiku.*3').hasMatch(id)) {
+      return 200000;
+    }
+    if (RegExp(r'claude.*3').hasMatch(id)) return 200000;
+    if (RegExp(r'claude.*2').hasMatch(id)) return 100000;
+
+    // GPT family
+    if (RegExp(r'gpt-4\.1').hasMatch(id)) return 1047576;
+    if (RegExp(r'gpt-4o').hasMatch(id)) return 128000;
+    if (RegExp(r'gpt-5(?!-chat)').hasMatch(id)) return 1047576;
+    if (RegExp(r'o\d').hasMatch(id)) return 200000;
+    if (RegExp(r'gpt-4-turbo').hasMatch(id)) return 128000;
+    if (RegExp(r'gpt-4(?!.*turbo)(?!.*vision)').hasMatch(id)) return 8192;
+    if (RegExp(r'gpt-3\.5').hasMatch(id)) return 16385;
+
+    // Gemini family
+    if (RegExp(r'gemini.*2[._-]5|gemini.*3').hasMatch(id)) return 1048576;
+    if (RegExp(r'gemini.*1[._-]5').hasMatch(id)) return 1048576;
+    if (RegExp(r'gemini.*1[._-]0').hasMatch(id)) return 32768;
+    if (RegExp(r'gemini.*flash').hasMatch(id)) return 1048576;
+    if (RegExp(r'gemini.*pro').hasMatch(id)) return 1048576;
+
+    // DeepSeek
+    if (RegExp(r'deepseek.*r1').hasMatch(id)) return 65536;
+    if (RegExp(r'deepseek.*v3').hasMatch(id)) return 65536;
+    if (RegExp(r'deepseek.*chat').hasMatch(id)) return 65536;
+
+    // Qwen
+    if (RegExp(r'qwen.*3').hasMatch(id)) return 131072;
+    if (RegExp(r'qwen.*2').hasMatch(id)) return 131072;
+
+    // Others
+    if (RegExp(r'grok-4').hasMatch(id)) return 256000;
+    if (RegExp(r'kimi-k2').hasMatch(id)) return 131072;
+    if (RegExp(r'glm-4').hasMatch(id)) return 131072;
+    if (RegExp(r'glm-5').hasMatch(id)) return 131072;
+    if (RegExp(r'doubao').hasMatch(id)) return 131072;
+    if (RegExp(r'step-3').hasMatch(id)) return 131072;
+    if (RegExp(r'intern-s1').hasMatch(id)) return 131072;
+    if (RegExp(r'minimax-m[23]').hasMatch(id)) return 131072;
+    if (RegExp(r'mimo-v2').hasMatch(id)) return 131072;
+
+    return null;
+  }
+
   static bool isLikelyEmbeddingId(String rawId) {
     final id = rawId.toLowerCase();
     return id.contains('embedding') ||

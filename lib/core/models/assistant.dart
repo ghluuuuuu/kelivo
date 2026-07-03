@@ -31,6 +31,7 @@ class Assistant {
   final int?
   thinkingBudget; // null = use global/default; 0=off; >0 tokens budget
   final int? maxTokens; // null = unlimited
+  final int? maxContextTokens; // null = use model's configured max context
   final String systemPrompt;
   final String messageTemplate; // e.g. "{{ message }}"
   final bool searchEnabled; // per-assistant external web search switch
@@ -67,6 +68,7 @@ class Assistant {
     this.streamOutput = true,
     this.thinkingBudget,
     this.maxTokens,
+    this.maxContextTokens,
     this.systemPrompt = '',
     this.messageTemplate = '{{ message }}',
     this.searchEnabled = false,
@@ -98,6 +100,7 @@ class Assistant {
     bool? streamOutput,
     int? thinkingBudget,
     int? maxTokens,
+    int? maxContextTokens,
     String? systemPrompt,
     String? messageTemplate,
     bool? searchEnabled,
@@ -118,6 +121,7 @@ class Assistant {
     bool clearTopP = false,
     bool clearThinkingBudget = false,
     bool clearMaxTokens = false,
+    bool clearMaxContextTokens = false,
     bool clearBackground = false,
   }) {
     return Assistant(
@@ -139,6 +143,9 @@ class Assistant {
           ? null
           : (thinkingBudget ?? this.thinkingBudget),
       maxTokens: clearMaxTokens ? null : (maxTokens ?? this.maxTokens),
+      maxContextTokens: clearMaxContextTokens
+          ? null
+          : (maxContextTokens ?? this.maxContextTokens),
       systemPrompt: systemPrompt ?? this.systemPrompt,
       messageTemplate: messageTemplate ?? this.messageTemplate,
       searchEnabled: searchEnabled ?? this.searchEnabled,
@@ -173,6 +180,7 @@ class Assistant {
     'streamOutput': streamOutput,
     'thinkingBudget': thinkingBudget,
     'maxTokens': maxTokens,
+    'maxContextTokens': maxContextTokens,
     'systemPrompt': systemPrompt,
     'messageTemplate': messageTemplate,
     'searchEnabled': searchEnabled,
@@ -204,6 +212,7 @@ class Assistant {
     streamOutput: json['streamOutput'] as bool? ?? true,
     thinkingBudget: (json['thinkingBudget'] as num?)?.toInt(),
     maxTokens: (json['maxTokens'] as num?)?.toInt(),
+    maxContextTokens: (json['maxContextTokens'] as num?)?.toInt(),
     systemPrompt: (json['systemPrompt'] as String?) ?? '',
     messageTemplate: (json['messageTemplate'] as String?) ?? '{{ message }}',
     searchEnabled: json['searchEnabled'] as bool? ?? false,

@@ -92,6 +92,7 @@ class _ModelEditDialogBodyState extends State<_ModelEditDialogBody>
 
   late TextEditingController _idCtrl;
   late TextEditingController _nameCtrl;
+  late TextEditingController _maxContextCtrl;
   bool _nameEdited = false;
   ModelType _type = ModelType.chat;
   final Set<Modality> _input = {Modality.text};
@@ -177,6 +178,11 @@ class _ModelEditDialogBodyState extends State<_ModelEditDialogBody>
             applyDisplayName: true,
           );
     _nameCtrl = TextEditingController(text: effective.displayName);
+    _maxContextCtrl = TextEditingController(
+      text: (initialOv?['maxContextTokens']?.toString().isNotEmpty == true)
+          ? initialOv!['maxContextTokens'].toString()
+          : (ModelRegistry.inferMaxContextTokens(displayModelId) ?? 128000).toString(),
+    );
     _type = effective.type;
     _input
       ..clear()
@@ -312,6 +318,7 @@ class _ModelEditDialogBodyState extends State<_ModelEditDialogBody>
     _tabCtrl.dispose();
     _idCtrl.dispose();
     _nameCtrl.dispose();
+    _maxContextCtrl.dispose();
     for (final h in _headers) {
       h.name.dispose();
       h.value.dispose();
@@ -496,8 +503,12 @@ class _ModelEditDialogBodyState extends State<_ModelEditDialogBody>
                   ? (v) {
                       if (!_nameEdited) {
                         _nameCtrl.text = v;
-                        setState(() {});
                       }
+                      final inferred =
+                          ModelRegistry.inferMaxContextTokens(v.trim()) ??
+                          128000;
+                      _maxContextCtrl.text = inferred.toString();
+                      setState(() {});
                     }
                   : null,
               decoration: _deskInputDecoration(context).copyWith(
@@ -539,6 +550,23 @@ class _ModelEditDialogBodyState extends State<_ModelEditDialogBody>
                 if (!_nameEdited) setState(() => _nameEdited = true);
               },
               decoration: _deskInputDecoration(context),
+            ),
+            const SizedBox(height: 12),
+            _label(context, l10n.assistantEditMaxContextTokensTitle),
+            const SizedBox(height: 6),
+            TextField(
+              controller: _maxContextCtrl,
+              keyboardType: TextInputType.number,
+              decoration: _deskInputDecoration(context).copyWith(
+                hintText: (() {
+                  final inferred = ModelRegistry.inferMaxContextTokens(
+                    _idCtrl.text.trim(),
+                  );
+                  return inferred != null
+                      ? '${l10n.assistantEditMaxContextTokensHint} ($inferred)'
+                      : l10n.assistantEditMaxContextTokensHint;
+                })(),
+              ),
             ),
           ],
         ),
@@ -897,6 +925,11 @@ class _ModelEditDialogBodyState extends State<_ModelEditDialogBody>
       'headers': headers,
       'body': bodies,
       if (!isEmbedding && builtInTools.isNotEmpty) 'builtInTools': builtInTools,
+      if (!isEmbedding) 'maxContextTokens': () {
+        final manual = int.tryParse(_maxContextCtrl.text.trim());
+        if (manual != null) return manual;
+        return ModelRegistry.inferMaxContextTokens(apiModelId) ?? 128000;
+      }(),
     };
 
     try {

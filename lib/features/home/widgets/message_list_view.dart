@@ -725,6 +725,12 @@ class _MessageListViewState extends State<MessageListView> {
             isProcessingFiles: isProcessingFiles,
             suggestions: suggestions,
             enableStreamingTextMotion: !deferUpdates,
+            // Pass streaming data directly from the notifier to ensure
+            // tool parts and content splits are always current during streaming
+            toolPartsOverride: widget.toolParts[message.id],
+            contentSplitOffsetsOverride: data.contentSplitOffsets,
+            reasoningCountAtSplitOverride: data.reasoningCountAtSplit,
+            toolCountAtSplitOverride: data.toolCountAtSplit,
           ),
         );
       },
@@ -747,6 +753,10 @@ class _MessageListViewState extends State<MessageListView> {
     required bool isProcessingFiles,
     required List<String> suggestions,
     bool enableStreamingTextMotion = true,
+    List<ToolUIPart>? toolPartsOverride,
+    List<int>? contentSplitOffsetsOverride,
+    List<int>? reasoningCountAtSplitOverride,
+    List<int>? toolCountAtSplitOverride,
   }) {
     return ChatMessageWidget(
       message: message,
@@ -844,18 +854,22 @@ class _MessageListViewState extends State<MessageListView> {
           widget.onSelectMessages?.call(index, widget.messages);
         }
       },
-      toolParts: message.role == 'assistant'
-          ? widget.toolParts[message.id]
-          : null,
-      contentSplitOffsets: message.role == 'assistant'
-          ? widget.contentSplits[message.id]?.offsets
-          : null,
-      reasoningCountAtSplit: message.role == 'assistant'
-          ? widget.contentSplits[message.id]?.reasoningCounts
-          : null,
-      toolCountAtSplit: message.role == 'assistant'
-          ? widget.contentSplits[message.id]?.toolCounts
-          : null,
+      toolParts: toolPartsOverride ??
+          (message.role == 'assistant'
+              ? widget.toolParts[message.id]
+              : null),
+      contentSplitOffsets: contentSplitOffsetsOverride ??
+          (message.role == 'assistant'
+              ? widget.contentSplits[message.id]?.offsets
+              : null),
+      reasoningCountAtSplit: reasoningCountAtSplitOverride ??
+          (message.role == 'assistant'
+              ? widget.contentSplits[message.id]?.reasoningCounts
+              : null),
+      toolCountAtSplit: toolCountAtSplitOverride ??
+          (message.role == 'assistant'
+              ? widget.contentSplits[message.id]?.toolCounts
+              : null),
       reasoningSegments: message.role == 'assistant'
           ? (() {
               final segments = widget.reasoningSegments[message.id];

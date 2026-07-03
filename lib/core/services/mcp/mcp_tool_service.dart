@@ -176,7 +176,14 @@ class McpToolService extends ChangeNotifier {
         : assistants.currentAssistant;
     final selected = (a?.mcpServerIds ?? const <String>[]).toSet();
     // debugPrint('[MCP/Call/Select] assistant=${assistantId ?? a?.id ?? '(current)'} tool=$toolName selectedServers=${selected.join(',')}');
-    if (selected.isEmpty) return '';
+    if (selected.isEmpty) {
+      return _renderToolErrorForModel(
+        serverName: '',
+        toolName: toolName,
+        arguments: arguments,
+        errorMessage: 'No MCP servers are enabled for the current assistant.',
+      );
+    }
     for (final s in mcpProvider.connectedServers.where(
       (s) => selected.contains(s.id),
     )) {
@@ -259,7 +266,13 @@ class McpToolService extends ChangeNotifier {
         return buf.toString().trim();
       }
     }
-    return '';
+    return _renderToolErrorForModel(
+      serverName: '',
+      toolName: toolName,
+      arguments: arguments,
+      errorMessage:
+          'The tool is not enabled on any connected MCP server for the current assistant.',
+    );
   }
 
   String _renderToolErrorForModel({

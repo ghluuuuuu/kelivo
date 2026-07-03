@@ -106,6 +106,12 @@ class StreamController {
   final Map<String, List<ToolUIPart>> _toolParts = <String, List<ToolUIPart>>{};
   Map<String, List<ToolUIPart>> get toolParts => _toolParts;
 
+  /// Pending sub-agent metadata for tool calls that haven't been added to
+  /// [_toolParts] yet. This buffers progress updates that arrive before the
+  /// tool call chunk is processed (a race condition with async* generators).
+  final Map<String, Map<String, dynamic>> _pendingToolMetadata =
+      <String, Map<String, dynamic>>{};
+
   /// Update the metadata of a tool part identified by [toolCallId] in real-time.
   /// Used by sub-agent progress callbacks to push live conversation flow to UI
   /// without waiting for the tool result.
@@ -115,7 +121,11 @@ class StreamController {
     Map<String, dynamic> metadata,
   ) {
     final parts = _toolParts[messageId];
-    if (parts == null) return;
+    if (parts == null) {
+      // Tool part not yet added (race with async* generator); buffer for later
+      _pendingToolMetadata[toolCallId] = metadata;
+      return;
+    }
     for (int i = 0; i < parts.length; i++) {
       if (parts[i].id == toolCallId) {
         parts[i] = ToolUIPart(
@@ -136,6 +146,8 @@ class StreamController {
         return;
       }
     }
+    // Tool part not found yet; buffer for when it's added
+    _pendingToolMetadata[toolCallId] = metadata;
   }
 
   /// Gemini thought signatures per assistant message.
@@ -928,13 +940,15 @@ class StreamController {
     // Add tool call placeholders
     final existing = List<ToolUIPart>.of(_toolParts[messageId] ?? const []);
     for (final c in chunk.toolCalls!) {
+      // Pop any pending metadata that was buffered before the tool part existed
+      final pendingMeta = _pendingToolMetadata.remove(c.id);
       existing.add(
         ToolUIPart(
           id: c.id,
           toolName: c.name,
           arguments: c.arguments,
           loading: true,
-          metadata: c.metadata,
+          metadata: pendingMeta ?? c.metadata,
         ),
       );
     }
@@ -1016,6 +1030,7 @@ class StreamController {
           content: r.content,
           loading: false,
           metadata: finalMetadata ?? parts[idx].metadata,
+          durationMs: r.durationMs ?? parts[idx].durationMs,
         );
       } else {
         parts.add(
@@ -1026,6 +1041,7 @@ class StreamController {
             content: r.content,
             loading: false,
             metadata: finalMetadata,
+            durationMs: r.durationMs,
           ),
         );
       }

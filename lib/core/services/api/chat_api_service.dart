@@ -60,11 +60,13 @@ class ToolCallExecResult {
   final String name;
   final Map<String, dynamic> args;
   final String content;
+  final int? durationMs;
   const ToolCallExecResult({
     required this.id,
     required this.name,
     required this.args,
     required this.content,
+    this.durationMs,
   });
 }
 
@@ -86,15 +88,19 @@ Future<List<ToolCallExecResult>> executeToolCallsParallel(
     ];
   }
   final futures = calls.map((c) async {
+    final sw = Stopwatch()..start();
     try {
       final res = await onToolCall(c.name, c.args, toolCallId: c.id);
+      sw.stop();
       return ToolCallExecResult(
         id: c.id,
         name: c.name,
         args: c.args,
         content: res,
+        durationMs: sw.elapsedMilliseconds,
       );
     } catch (e) {
+      sw.stop();
       return ToolCallExecResult(
         id: c.id,
         name: c.name,
@@ -103,6 +109,7 @@ Future<List<ToolCallExecResult>> executeToolCallsParallel(
           'error': 'execution_error',
           'message': e.toString(),
         }),
+        durationMs: sw.elapsedMilliseconds,
       );
     }
   });
@@ -202,6 +209,38 @@ class ChatApiService {
       cfg.modelOverrides,
       modelId,
     );
+  }
+
+  /// Read the model's max context tokens from modelOverrides, or null if not set.
+  static int? modelMaxContextTokens(
+    ProviderConfig cfg,
+    String modelId,
+  ) {
+    final ov = _modelOverride(cfg, modelId);
+    final v = ov['maxContextTokens'];
+    if (v is num) return v.toInt();
+    return null;
+  }
+
+  /// Resolve the effective max context tokens for a given assistant + model.
+  /// Priority: assistant.maxContextTokens → model override → inferred from model name → 128000 (default).
+  static int? resolveMaxContextTokens({
+    int? assistantMaxContextTokens,
+    ProviderConfig? cfg,
+    String? modelId,
+  }) {
+    if (assistantMaxContextTokens != null) return assistantMaxContextTokens;
+    if (cfg != null && modelId != null) {
+      final configured = modelMaxContextTokens(cfg, modelId);
+      if (configured != null) return configured;
+      // Fallback: infer from model name via known patterns
+      final apiId = _apiModelId(cfg, modelId);
+      final inferred = ModelRegistry.inferMaxContextTokens(
+        apiId.isNotEmpty ? apiId : modelId,
+      );
+      if (inferred != null) return inferred;
+    }
+    return 128000;
   }
 
   static Map<String, String> _customHeaders(
@@ -1582,11 +1621,13 @@ class ToolResultInfo {
   final Map<String, dynamic> arguments;
   final String content;
   final Map<String, dynamic>? metadata;
+  final int? durationMs;
   ToolResultInfo({
     required this.id,
     required this.name,
     required this.arguments,
     required this.content,
     this.metadata,
+    this.durationMs,
   });
 }

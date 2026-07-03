@@ -391,6 +391,7 @@
   "subAgentsSheetSubtitle": "此助手可以委派任務的助手",
   "subAgentsNoCandidatesMessage": "沒有其他可用助手",
   "subAgentAlreadyBound": "已被其他助手綁定",
+  "subAgentHasSubAgents": "有自己的子助手",
   "subAgentCardShowConversation": "展開子助手對話",
   "subAgentCardHideConversation": "收起子助手對話",
   "subAgentCardTaskLabel": "任務",

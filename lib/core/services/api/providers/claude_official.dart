@@ -492,6 +492,7 @@ Stream<ChatStreamChunk> _sendClaudeStream(
               name: s.name,
               arguments: s.args,
               content: s.content,
+              durationMs: s.durationMs,
               metadata: {
                 'anthropic': {'assistant_blocks': assistantBlocks},
               },
@@ -534,8 +535,6 @@ Stream<ChatStreamChunk> _sendClaudeStream(
         <String, Map<String, dynamic>>{}; // id -> {name, args}
     final Map<int, String> cliIndexToId =
         <int, String>{}; // client tool: index -> id
-    final Map<String, String> toolResultsContent =
-        <String, String>{}; // id -> result text
     final List<Map<String, dynamic>> assistantBlocks = <Map<String, dynamic>>[];
     final StringBuffer textBuf = StringBuffer();
 
@@ -853,28 +852,8 @@ Stream<ChatStreamChunk> _sendClaudeStream(
                   break;
                 }
               }
-              // Emit tool result to UI (placeholder was emitted at start)
-              if (onToolCall != null) {
-                final res = await onToolCall(name, args, toolCallId: id);
-                toolResultsContent[id] = res;
-                yield ChatStreamChunk(
-                  content: '',
-                  isDone: false,
-                  totalTokens: roundTokens,
-                  toolResults: [
-                    ToolResultInfo(
-                      id: id,
-                      name: name,
-                      arguments: args,
-                      content: res,
-                      metadata: {
-                        'anthropic': {'assistant_blocks': assistantBlocks},
-                      },
-                    ),
-                  ],
-                  usage: usage,
-                );
-              }
+              // Tool execution is deferred to after the stream ends
+              // so all tool calls can run in parallel via executeToolCallsParallel
             } else {
               if (idx != null && srvIndexToId.containsKey(idx)) {
                 final sid = srvIndexToId[idx]!;
@@ -967,8 +946,8 @@ Stream<ChatStreamChunk> _sendClaudeStream(
       }
     }
 
-    // Build tool_result blocks in a single user message (parallel-safe)
-    final toolResultsBlocks = <Map<String, dynamic>>[];
+    // Execute all tool calls in parallel via executeToolCallsParallel
+    final pendingToolCalls = <ToolCallRequest>[];
     for (final entry in anthToolUse.entries) {
       final id = entry.key;
       final name = (entry.value['name'] ?? '').toString();
@@ -979,15 +958,44 @@ Stream<ChatStreamChunk> _sendClaudeStream(
       } catch (_) {
         args = <String, dynamic>{};
       }
-      String res = toolResultsContent[id] ?? '';
-      if (res.isEmpty && onToolCall != null) {
-        res = await onToolCall(name, args, toolCallId: id);
-      }
+      pendingToolCalls.add(ToolCallRequest(id: id, name: name, args: args));
+    }
+
+    final settledClaude = await executeToolCallsParallel(
+      pendingToolCalls,
+      onToolCall,
+    );
+
+    // Build tool_result blocks and yield results to UI
+    final toolResultsBlocks = <Map<String, dynamic>>[];
+    final resultsInfo = <ToolResultInfo>[];
+    for (final s in settledClaude) {
       toolResultsBlocks.add({
         'type': 'tool_result',
-        'tool_use_id': id,
-        if (res.isNotEmpty) 'content': res,
+        'tool_use_id': s.id,
+        'content': s.content,
       });
+      resultsInfo.add(
+        ToolResultInfo(
+          id: s.id,
+          name: s.name,
+          arguments: s.args,
+          content: s.content,
+          durationMs: s.durationMs,
+          metadata: {
+            'anthropic': {'assistant_blocks': assistantBlocks},
+          },
+        ),
+      );
+    }
+    if (resultsInfo.isNotEmpty) {
+      yield ChatStreamChunk(
+        content: '',
+        isDone: false,
+        totalTokens: (totalUsage?.totalTokens ?? roundTokens),
+        usage: totalUsage ?? usage,
+        toolResults: resultsInfo,
+      );
     }
 
     // Extend conversation: assistant content (with tool_use blocks) + user tool_results

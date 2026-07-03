@@ -1727,6 +1727,24 @@ abstract class AppLocalizations {
   /// **'Unlimited'**
   String get assistantEditMaxTokensHint;
 
+  /// No description provided for @assistantEditMaxContextTokensTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Max Context'**
+  String get assistantEditMaxContextTokensTitle;
+
+  /// No description provided for @assistantEditMaxContextTokensDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Max context window in tokens. Leave empty to use model default.'**
+  String get assistantEditMaxContextTokensDescription;
+
+  /// No description provided for @assistantEditMaxContextTokensHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Model default'**
+  String get assistantEditMaxContextTokensHint;
+
   /// No description provided for @assistantEditChatBackgroundTitle.
   ///
   /// In en, this message translates to:
@@ -2662,6 +2680,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Already bound by another assistant'**
   String get subAgentAlreadyBound;
+
+  /// No description provided for @subAgentHasSubAgents.
+  ///
+  /// In en, this message translates to:
+  /// **'Has its own sub-agents'**
+  String get subAgentHasSubAgents;
 
   /// No description provided for @subAgentCardShowConversation.
   ///

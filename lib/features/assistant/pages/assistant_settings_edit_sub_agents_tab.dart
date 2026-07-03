@@ -21,11 +21,21 @@ class _SubAgentsTab extends StatelessWidget {
       }
     }
 
+    // Find all assistants that have their own sub-agents (cannot be bound as sub-agents)
+    final assistantsWithSubAgents = <String>{};
+    for (final a in ap.assistants) {
+      if (a.subAgentIds.isNotEmpty) {
+        assistantsWithSubAgents.add(a.id);
+      }
+    }
+
     // List all OTHER assistants (exclude self to prevent self-delegation)
     // AND exclude assistants already bound by other main assistants (unless already selected)
+    // AND exclude assistants that have their own sub-agents (unless already selected)
     final candidates = ap.assistants
         .where((a) => a.id != assistantId)
         .where((a) => !alreadyBoundSubAgentIds.contains(a.id) || selected.contains(a.id))
+        .where((a) => !assistantsWithSubAgents.contains(a.id) || selected.contains(a.id))
         .toList();
 
     Future<void> updateSelected(Set<String> ids) {
@@ -118,6 +128,7 @@ class _SubAgentsTab extends StatelessWidget {
                   assistant: candidate,
                   selected: selected.contains(candidate.id),
                   isBoundByOthers: alreadyBoundSubAgentIds.contains(candidate.id) && !selected.contains(candidate.id),
+                  hasOwnSubAgents: assistantsWithSubAgents.contains(candidate.id) && !selected.contains(candidate.id),
                   onChanged: (enabled) async {
                     Haptics.light();
                     final ids = selected.toSet();
@@ -142,22 +153,25 @@ class _SubAgentRow extends StatelessWidget {
     required this.assistant,
     required this.selected,
     required this.isBoundByOthers,
+    required this.hasOwnSubAgents,
     required this.onChanged,
   });
 
   final Assistant assistant;
   final bool selected;
   final bool isBoundByOthers;
+  final bool hasOwnSubAgents;
   final ValueChanged<bool> onChanged;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
+    final isDisabled = isBoundByOthers || hasOwnSubAgents;
     return _TactileRow(
-      onTap: isBoundByOthers ? null : () => onChanged(!selected),
+      onTap: isDisabled ? null : () => onChanged(!selected),
       builder: (pressed) {
-        final baseColor = isBoundByOthers
+        final baseColor = isDisabled
             ? cs.onSurface.withValues(alpha: 0.38)
             : cs.onSurface.withValues(alpha: 0.9);
         return _AnimatedPressColor(
@@ -173,7 +187,7 @@ class _SubAgentRow extends StatelessWidget {
                     child: Icon(
                       Lucide.Bot,
                       size: 20,
-                      color: isBoundByOthers
+                      color: isDisabled
                           ? cs.onSurface.withValues(alpha: 0.25)
                           : cs.primary,
                     ),
@@ -203,6 +217,16 @@ class _SubAgentRow extends StatelessWidget {
                               color: cs.onSurface.withValues(alpha: 0.38),
                             ),
                           )
+                        else if (hasOwnSubAgents)
+                          Text(
+                            l10n.subAgentHasSubAgents,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: cs.onSurface.withValues(alpha: 0.38),
+                            ),
+                          )
                         else if (assistant.systemPrompt.trim().isNotEmpty)
                           Text(
                             assistant.systemPrompt.trim(),
@@ -217,7 +241,7 @@ class _SubAgentRow extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  if (isBoundByOthers)
+                  if (isDisabled)
                     Icon(
                       Lucide.XCircle,
                       size: 16,

@@ -858,6 +858,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get assistantEditMaxTokensHint => '无限制';
 
   @override
+  String get assistantEditMaxContextTokensTitle => '最大上下文';
+
+  @override
+  String get assistantEditMaxContextTokensDescription =>
+      '上下文窗口大小（token 数）。留空则使用模型默认值。';
+
+  @override
+  String get assistantEditMaxContextTokensHint => '模型默认';
+
+  @override
   String get assistantEditChatBackgroundTitle => '聊天背景';
 
   @override
@@ -1334,6 +1344,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get subAgentAlreadyBound => '已被其他助手绑定';
+
+  @override
+  String get subAgentHasSubAgents => '有自己的子助手';
 
   @override
   String get subAgentCardShowConversation => '展开子助手对话';
@@ -6681,6 +6694,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get subAgentAlreadyBound => '已被其他助手绑定';
 
   @override
+  String get subAgentHasSubAgents => '有自己的子助手';
+
+  @override
   String get subAgentCardShowConversation => '展开子助手对话';
 
   @override
@@ -12024,6 +12040,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get subAgentAlreadyBound => '已被其他助手綁定';
+
+  @override
+  String get subAgentHasSubAgents => '有自己的子助手';
 
   @override
   String get subAgentCardShowConversation => '展開子助手對話';

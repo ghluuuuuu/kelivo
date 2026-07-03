@@ -240,6 +240,16 @@ class _BasicSettingsTabState extends State<_BasicSettingsTab> {
                 onTap: () => _showMaxTokensSheet(context, a),
               ),
               _iosDivider(context),
+              // Max context tokens
+              _iosNavRow(
+                context,
+                icon: Lucide.Maximize2,
+                label: l10n.assistantEditMaxContextTokensTitle,
+                detailText: a.maxContextTokens?.toString() ??
+                    l10n.assistantEditMaxContextTokensHint,
+                onTap: () => _showMaxContextTokensSheet(context, a),
+              ),
+              _iosDivider(context),
               // Use assistant avatar
               _iosSwitchRow(
                 context,
@@ -1156,6 +1166,142 @@ class _BasicSettingsTabState extends State<_BasicSettingsTab> {
                 const SizedBox(height: 12),
                 Text(
                   l10n.assistantEditMaxTokensDescription,
+                  style: TextStyle(
+                    color: cs.onSurface.withValues(alpha: 0.6),
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _showMaxContextTokensSheet(
+    BuildContext context,
+    Assistant a,
+  ) async {
+    final cs = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context)!;
+    final controller = TextEditingController(
+      text: a.maxContextTokens?.toString() ?? '',
+    );
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: cs.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: 16,
+              right: 16,
+              top: 12,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: cs.onSurface.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    _TactileIconButton(
+                      icon: Lucide.X,
+                      color: cs.onSurface,
+                      size: 20,
+                      onTap: () => Navigator.of(ctx).pop(),
+                    ),
+                    Expanded(
+                      child: Center(
+                        child: Text(
+                          l10n.assistantEditMaxContextTokensTitle,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: AppFontWeights.semibold,
+                          ),
+                        ),
+                      ),
+                    ),
+                    _TactileRow(
+                      onTap: () {
+                        final val = int.tryParse(controller.text.trim());
+                        context.read<AssistantProvider>().updateAssistant(
+                          a.copyWith(
+                            maxContextTokens: val,
+                            clearMaxContextTokens:
+                                controller.text.trim().isEmpty,
+                          ),
+                        );
+                        Navigator.of(ctx).pop();
+                      },
+                      pressedScale: 0.95,
+                      builder: (pressed) {
+                        final color = pressed
+                            ? cs.primary.withValues(alpha: 0.7)
+                            : cs.primary;
+                        return Text(
+                          l10n.assistantSettingsAddSheetSave,
+                          style: TextStyle(
+                            color: color,
+                            fontSize: 16,
+                            fontWeight: AppFontWeights.semibold,
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: controller,
+                  keyboardType: TextInputType.number,
+                  autofocus: true,
+                  decoration: InputDecoration(
+                    hintText: l10n.assistantEditMaxContextTokensHint,
+                    filled: true,
+                    fillColor: Theme.of(ctx).brightness == Brightness.dark
+                        ? Colors.white10
+                        : const Color(0xFFF2F3F5),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: cs.outlineVariant.withValues(alpha: 0.4),
+                      ),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: cs.outlineVariant.withValues(alpha: 0.4),
+                      ),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: cs.primary.withValues(alpha: 0.5),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  l10n.assistantEditMaxContextTokensDescription,
                   style: TextStyle(
                     color: cs.onSurface.withValues(alpha: 0.6),
                     fontSize: 12,
