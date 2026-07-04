@@ -898,9 +898,6 @@ class _HomePageState extends State<HomePage>
 
     return ChatInputOverlayLayout(
       topInset: _chatTopOverlayInset(context),
-      topBackground: backgroundImageActive
-          ? _buildAssistantBackground(context)
-          : null,
       backgroundImageActive: backgroundImageActive,
       content: FadeTransition(
         opacity: _controller.convoFade,

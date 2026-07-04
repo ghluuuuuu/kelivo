@@ -23,6 +23,7 @@ import '../../../desktop/chat_history_dialog.dart';
 import 'package:flutter/services.dart';
 import 'dart:io' show File;
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:intl/intl.dart';
@@ -2228,9 +2229,21 @@ class _SideDrawerState extends State<SideDrawer> with TickerProviderStateMixin {
     );
 
     if (widget.embedded) {
-      return Material(
-        color: Colors.transparent,
-        child: SizedBox(width: widget.embeddedWidth ?? 300, child: inner),
+      final isDark = Theme.of(context).brightness == Brightness.dark;
+      return ClipRect(
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+          child: Container(
+            width: widget.embeddedWidth ?? 300,
+            color: isDark
+                ? const Color(0xCC1A1B21)
+                : const Color(0xCCF5F5F7),
+            child: Material(
+              color: Colors.transparent,
+              child: inner,
+            ),
+          ),
+        ),
       );
     }
 

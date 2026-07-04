@@ -279,9 +279,10 @@ class HomeDesktopScaffold extends StatelessWidget {
     ColorScheme cs,
     bool topicsOnRight,
   ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return AppBar(
       centerTitle: false,
-      systemOverlayStyle: (Theme.of(context).brightness == Brightness.dark)
+      systemOverlayStyle: isDark
           ? const SystemUiOverlayStyle(
               statusBarColor: Colors.transparent,
               statusBarIconBrightness: Brightness.light,
@@ -296,6 +297,16 @@ class HomeDesktopScaffold extends StatelessWidget {
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
+      flexibleSpace: ClipRect(
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+          child: Container(
+            color: isDark
+                ? const Color(0xCC1A1B21)
+                : const Color(0xCCF5F5F7),
+          ),
+        ),
+      ),
       leading: IosIconButton(
         size: 20,
         padding: const EdgeInsets.all(8),
@@ -605,6 +616,7 @@ class _SidebarResizeHandleState extends State<SidebarResizeHandle> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     if (!widget.visible) return const SizedBox.shrink();
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -614,17 +626,24 @@ class _SidebarResizeHandleState extends State<SidebarResizeHandle> {
         cursor: SystemMouseCursors.resizeColumn,
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
-        child: Container(
-          width: 6,
-          height: double.infinity,
-          color: Colors.transparent,
-          alignment: Alignment.center,
-          child: Container(
-            width: 1,
-            height: double.infinity,
-            color: _hovered
-                ? cs.primary.withValues(alpha: 0.28)
-                : cs.outlineVariant.withValues(alpha: 0.10),
+        child: ClipRect(
+          child: BackdropFilter(
+            filter: ui.ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+            child: Container(
+              width: 6,
+              height: double.infinity,
+              color: isDark
+                  ? const Color(0xCC1A1B21)
+                  : const Color(0xCCF5F5F7),
+              alignment: Alignment.center,
+              child: Container(
+                width: 1,
+                height: double.infinity,
+                color: _hovered
+                    ? cs.primary.withValues(alpha: 0.28)
+                    : cs.outlineVariant.withValues(alpha: 0.10),
+              ),
+            ),
           ),
         ),
       ),

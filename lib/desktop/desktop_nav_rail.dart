@@ -1,6 +1,7 @@
 import 'dart:io' show File, Platform;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:window_manager/window_manager.dart';
 import '../shared/widgets/emoji_text.dart';
 import '../l10n/app_localizations.dart';
 import '../core/providers/user_provider.dart';
@@ -39,7 +40,7 @@ class DesktopNavRail extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
     final isMac = Platform.isMacOS;
-    final double topGap = isMac ? 36.0 : 8.0;
+    final double topGap = isMac ? 36.0 : 0.0;
     final isChatActive = activeIndex == 0 && !globalSearchActive;
     final isGlobalSearchActive = globalSearchActive;
     final isTranslateActive = activeIndex == 1;
@@ -57,7 +58,10 @@ class DesktopNavRail extends StatelessWidget {
         ),
       ),
       padding: const EdgeInsets.only(top: 0),
-      child: Column(
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onPanStart: (_) => windowManager.startDragging(),
+        child: Column(
         children: [
           SizedBox(height: topGap),
           _UserAvatarButton(),
@@ -110,6 +114,7 @@ class DesktopNavRail extends StatelessWidget {
           ),
           const SizedBox(height: 12),
         ],
+      ),
       ),
     );
   }

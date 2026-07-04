@@ -109,6 +109,11 @@ class SubAgentRunner {
       {'role': 'user', 'content': task, 'type': 'user'},
     ];
     TokenUsage? usage;
+    // Track usage per API round separately, then sum at the end.
+    // Within a single round, merge (take max) handles streaming incremental updates.
+    // Across rounds, we accumulate.
+    final List<TokenUsage> roundUsages = [];
+    TokenUsage? currentRoundUsage;
 
     bool isCancelled() => subAgentContext.registry.isCancelled(requestId);
 
@@ -212,7 +217,8 @@ class SubAgentRunner {
         }
 
         if (chunk.usage != null) {
-          usage = (usage ?? const TokenUsage()).merge(chunk.usage!);
+          currentRoundUsage = (currentRoundUsage ?? const TokenUsage())
+              .merge(chunk.usage!);
         }
 
         if ((chunk.reasoning ?? '').isNotEmpty) {
@@ -237,7 +243,14 @@ class SubAgentRunner {
         }
 
         if (chunk.toolCalls != null) {
-          // Start of a new tool round: clear previous round's events
+          // Start of a new tool round: save previous round's usage
+          if (currentRoundUsage != null) {
+            roundUsages.add(currentRoundUsage);
+            currentRoundUsage = null;
+          }
+          // Update aggregated usage for progress display
+          usage = _aggregateUsage(roundUsages, currentRoundUsage);
+          // Clear previous round's events
           pendingToolEvents.clear();
           pendingToolEventsMsgIndex = null;
           // Flush accumulated content before tool calls
@@ -337,6 +350,13 @@ class SubAgentRunner {
         if (chunk.isDone) break;
       }
 
+      // Finalize usage: add last round if any
+      if (currentRoundUsage != null) {
+        roundUsages.add(currentRoundUsage);
+        currentRoundUsage = null;
+      }
+      usage = _aggregateUsage(roundUsages, null);
+
       if (isCancelled()) {
         final elapsedMs = DateTime.now().difference(startTime).inMilliseconds;
         return SubAgentRunResult(
@@ -388,6 +408,34 @@ class SubAgentRunner {
     } finally {
       subAgentContext.registry.unregister(requestId);
     }
+  }
+
+  /// Sum all round usages plus the current (in-progress) round.
+  TokenUsage? _aggregateUsage(
+    List<TokenUsage> rounds,
+    TokenUsage? current,
+  ) {
+    if (rounds.isEmpty && current == null) return null;
+    int prompt = 0, completion = 0, cached = 0, total = 0;
+    for (final u in rounds) {
+      prompt += u.promptTokens;
+      completion += u.completionTokens;
+      cached += u.cachedTokens;
+      total += u.totalTokens;
+    }
+    if (current != null) {
+      prompt += current.promptTokens;
+      completion += current.completionTokens;
+      cached += current.cachedTokens;
+      total += current.totalTokens;
+    }
+    final sum = prompt + completion;
+    return TokenUsage(
+      promptTokens: prompt,
+      completionTokens: completion,
+      cachedTokens: cached,
+      totalTokens: sum > 0 ? sum : total,
+    );
   }
 
   /// Flush the current content buffer into the [messages] snapshot.
