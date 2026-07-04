@@ -10,6 +10,8 @@ import '../../../core/models/token_usage.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/services/api/chat_api_service.dart';
 import '../../../core/services/sub_agent/sub_agent_context.dart';
+import '../../../core/services/chat/prompt_transformer.dart';
+import '../../../core/providers/user_provider.dart';
 import 'tool_handler_service.dart';
 
 /// Result of a sub-agent run, carrying the final text and the full message
@@ -134,13 +136,24 @@ class SubAgentRunner {
 
     try {
       // Build API messages: system + user (minimal, clean slate)
+      // Resolve system prompt placeholders (e.g. {cur_date}, {cur_time})
+      String systemContent;
+      if (assistant.systemPrompt.isNotEmpty) {
+        final vars = PromptTransformer.buildPlaceholders(
+          context: contextProvider,
+          assistant: assistant,
+          modelId: modelId,
+          modelName: modelId,
+          userNickname: contextProvider.read<UserProvider>().name,
+        );
+        systemContent =
+            PromptTransformer.replacePlaceholders(assistant.systemPrompt, vars);
+      } else {
+        systemContent =
+            'You are a helpful sub-agent. Complete the delegated task concisely.';
+      }
       final apiMessages = <Map<String, dynamic>>[
-        {
-          'role': 'system',
-          'content': assistant.systemPrompt.isNotEmpty
-              ? assistant.systemPrompt
-              : 'You are a helpful sub-agent. Complete the delegated task concisely.',
-        },
+        {'role': 'system', 'content': systemContent},
         {'role': 'user', 'content': task},
       ];
 
@@ -216,6 +229,11 @@ class SubAgentRunner {
 
         if (chunk.content.isNotEmpty) {
           contentBuffer.write(chunk.content);
+          lastPushedContent = _flushContentSnapshot(
+            contentBuffer,
+            messages,
+            lastPushedContent,
+          );
         }
 
         if (chunk.toolCalls != null) {
@@ -223,15 +241,11 @@ class SubAgentRunner {
           pendingToolEvents.clear();
           pendingToolEventsMsgIndex = null;
           // Flush accumulated content before tool calls
-          if (contentBuffer.toString() != lastPushedContent) {
-            messages.add({
-              'role': 'assistant',
-              'content': contentBuffer.toString(),
-              'type': 'assistant_streaming',
-              'toolEvents': const [],
-            });
-            lastPushedContent = contentBuffer.toString();
-          }
+          lastPushedContent = _flushContentSnapshot(
+            contentBuffer,
+            messages,
+            lastPushedContent,
+          );
           // Add tool_call events with IDs
           for (final tc in chunk.toolCalls!) {
             pendingToolEvents.add({
@@ -262,15 +276,11 @@ class SubAgentRunner {
           if (!hasExistingCall) {
             // No tool_call events — this is a provider that only yields results.
             // Flush accumulated content as a text message before tool events.
-            if (contentBuffer.toString() != lastPushedContent) {
-              messages.add({
-                'role': 'assistant',
-                'content': contentBuffer.toString(),
-                'type': 'assistant_streaming',
-                'toolEvents': const [],
-              });
-              lastPushedContent = contentBuffer.toString();
-            }
+            lastPushedContent = _flushContentSnapshot(
+              contentBuffer,
+              messages,
+              lastPushedContent,
+            );
             // Synthesize tool_call events with correct arguments
             for (final tr in chunk.toolResults!) {
               pendingToolEvents.add({
@@ -378,5 +388,39 @@ class SubAgentRunner {
     } finally {
       subAgentContext.registry.unregister(requestId);
     }
+  }
+
+  /// Flush the current content buffer into the [messages] snapshot.
+  ///
+  /// Updates the last assistant streaming text entry when it is still "clean"
+  /// (no tool events or reasoning attached); otherwise appends a new entry.
+  /// Returns the new value for [lastPushedContent] so callers can keep it in
+  /// sync.
+  static String _flushContentSnapshot(
+    StringBuffer contentBuffer,
+    List<Map<String, dynamic>> messages,
+    String lastPushedContent,
+  ) {
+    final currentContent = contentBuffer.toString();
+    if (currentContent == lastPushedContent) return lastPushedContent;
+
+    final last = messages.isNotEmpty ? messages.last : null;
+    final canUpdateLast = last != null &&
+        last['role'] == 'assistant' &&
+        last['type'] == 'assistant_streaming' &&
+        ((last['toolEvents'] as List?)?.isEmpty ?? true) &&
+        ((last['reasoning'] as String?)?.isEmpty ?? true);
+
+    if (canUpdateLast) {
+      last['content'] = currentContent;
+    } else {
+      messages.add({
+        'role': 'assistant',
+        'content': currentContent,
+        'type': 'assistant_streaming',
+        'toolEvents': const [],
+      });
+    }
+    return currentContent;
   }
 }

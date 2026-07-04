@@ -61,9 +61,9 @@ class ContextProgressIndicator extends StatelessWidget {
         ? Colors.white.withValues(alpha: 0.12)
         : Colors.black.withValues(alpha: 0.10);
 
-    // Pixel grid: 3 columns x 8 rows = 24 cells
-    const int cols = 3;
-    const int rows = 8;
+    // Pixel grid: 5 columns x 9 rows = 45 cells
+    const int cols = 5;
+    const int rows = 9;
     const double gap = 0.5;
     final cellW = (width - gap * (cols - 1)) / cols;
     final cellH = (height - gap * (rows - 1)) / rows;

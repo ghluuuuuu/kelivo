@@ -29,6 +29,7 @@ import 'mermaid_image_cache.dart';
 import 'plantuml_block.dart';
 import 'package:path/path.dart' as p;
 import 'package:Kelivo/l10n/app_localizations.dart';
+import 'desktop_selection_toolbar.dart';
 import 'package:Kelivo/theme/app_font_weights.dart';
 import 'package:Kelivo/theme/theme_factory.dart' show getPlatformFontFallback;
 import 'package:provider/provider.dart';
@@ -360,15 +361,17 @@ class _MarkdownWithCodeHighlightState extends State<MarkdownWithCodeHighlight> {
         final cs = Theme.of(ctx).colorScheme;
         return MouseRegion(
           cursor: SystemMouseCursors.click,
-          child: GestureDetector(
-            onTap: () => _handleLinkTap(ctx, url),
-            child: Text(
-              span.toPlainText(),
-              style: style.copyWith(
-                color: cs.primary,
-                decoration: TextDecoration.none,
+          child: SelectionContainer.disabled(
+            child: GestureDetector(
+              onTap: () => _handleLinkTap(ctx, url),
+              child: Text(
+                span.toPlainText(),
+                style: style.copyWith(
+                  color: cs.primary,
+                  decoration: TextDecoration.none,
+                ),
+                textAlign: TextAlign.start,
               ),
-              textAlign: TextAlign.start,
             ),
           ),
         );
@@ -2766,6 +2769,10 @@ class _MarkdownTableBlock extends StatelessWidget {
         final bool isExporting = ExportCaptureScope.of(context);
         final bool useCompactTable =
             !isDesktopPlatform || constraints.maxWidth < 520;
+        // On desktop, always show the toolbar with copy/export actions
+        // because Flutter's Table widget doesn't support proper text selection
+        // across cells.
+        final bool showToolbar = isDesktopPlatform || useCompactTable;
 
         final columnWidth = _compactColumnWidth(
           constraints.maxWidth.isFinite
@@ -2788,6 +2795,7 @@ class _MarkdownTableBlock extends StatelessWidget {
           compact: useCompactTable,
           columnWidth: columnWidth,
           fixedColumns: shouldScrollHorizontally,
+          showToolbar: showToolbar,
         );
 
         final tableSurface = _buildTableSurface(
@@ -2796,9 +2804,10 @@ class _MarkdownTableBlock extends StatelessWidget {
           bodyBg: bodyBg,
           borderColor: borderColor,
           compact: useCompactTable,
+          showToolbar: showToolbar,
         );
 
-        if (!useCompactTable) {
+        if (!showToolbar) {
           return Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: tableSurface,
@@ -2806,7 +2815,7 @@ class _MarkdownTableBlock extends StatelessWidget {
         }
 
         final l10n = AppLocalizations.of(context)!;
-        return SelectionContainer.disabled(
+        return Container(
           child: Container(
             key: const ValueKey('markdown-table-block'),
             width: double.infinity,
@@ -2866,6 +2875,7 @@ class _MarkdownTableBlock extends StatelessWidget {
     required bool compact,
     required double columnWidth,
     required bool fixedColumns,
+    required bool showToolbar,
   }) {
     final columnWidths = <int, TableColumnWidth>{
       for (int i = 0; i < rows.columnCount; i++)
@@ -2896,7 +2906,7 @@ class _MarkdownTableBlock extends StatelessWidget {
                   style: style,
                   config: config,
                   appFontFamily: appFontFamily,
-                  selectable: !compact,
+                  selectable: true,
                 ),
             ],
           ),
@@ -2910,18 +2920,23 @@ class _MarkdownTableBlock extends StatelessWidget {
     required Color bodyBg,
     required Color borderColor,
     required bool compact,
+    required bool showToolbar,
   }) {
     final cs = Theme.of(context).colorScheme;
+    // When toolbar is shown, table sits directly under it — no top radius.
+    final radius = (compact || showToolbar)
+        ? BorderRadius.zero
+        : BorderRadius.circular(10);
     final tableContent = Container(
       decoration: BoxDecoration(
         color: bodyBg,
-        borderRadius: compact ? BorderRadius.zero : BorderRadius.circular(10),
+        borderRadius: radius,
       ),
-      foregroundDecoration: compact
+      foregroundDecoration: (compact || showToolbar)
           ? null
           : BoxDecoration(
               border: Border.all(color: borderColor, width: 0.8),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: radius,
             ),
       child: DefaultTextStyle.merge(
         style: TextStyle(color: cs.onSurface, fontFamily: appFontFamily),
@@ -2929,7 +2944,7 @@ class _MarkdownTableBlock extends StatelessWidget {
       ),
     );
 
-    if (compact) {
+    if (compact || showToolbar) {
       return RepaintBoundary(key: _tableBoundaryKey, child: tableContent);
     }
 
@@ -3239,7 +3254,7 @@ class _MarkdownTableCell extends StatelessWidget {
       child: Align(
         alignment: _alignmentFor(data.alignment),
         child: selectable
-            ? SelectableText.rich(textSpan, textAlign: data.alignment)
+            ? SelectableText.rich(textSpan, textAlign: data.alignment, contextMenuBuilder: desktopSelectionContextMenuBuilder)
             : RichText(
                 text: textSpan,
                 textAlign: data.alignment,
@@ -5606,6 +5621,7 @@ class _SelectableHighlightViewState extends State<SelectableHighlightView> {
             ? [TextSpan(text: widget.source)]
             : _codeTextSpans,
       ),
+      contextMenuBuilder: desktopSelectionContextMenuBuilder,
     );
   }
 }

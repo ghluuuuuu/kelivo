@@ -24,6 +24,7 @@ import '../../../core/services/api/chat_api_service.dart';
 import '../../../core/utils/multimodal_input_utils.dart';
 import '../../../utils/brand_assets.dart';
 import '../../../shared/widgets/ios_tactile.dart';
+import '../../../shared/widgets/desktop_selection_toolbar.dart';
 import '../../../utils/app_directories.dart';
 import 'package:super_clipboard/super_clipboard.dart';
 import '../../../desktop/desktop_context_menu.dart';
@@ -563,7 +564,12 @@ class _ChatInputBarState extends State<ChatInputBar>
       );
     }
 
-    // Other platforms: keep default behavior.
+    // Other platforms: use custom desktop toolbar on desktop, default on mobile.
+    final isDesktop =
+        Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+    if (isDesktop) {
+      return desktopSelectionContextMenuBuilder(context, state);
+    }
     final items = <ContextMenuButtonItem>[...state.contextMenuButtonItems];
     return AdaptiveTextSelectionToolbar.buttonItems(
       anchors: state.contextMenuAnchors,

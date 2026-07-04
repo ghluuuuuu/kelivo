@@ -2,6 +2,7 @@ import 'dart:ui' show PointerDeviceKind;
 import 'package:Kelivo/theme/app_font_weights.dart';
 
 import 'package:Kelivo/l10n/app_localizations.dart';
+import 'desktop_selection_toolbar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -229,6 +230,7 @@ class _PlantUMLBlockState extends State<PlantUMLBlock> {
                   fontSize: 13,
                   height: 1.5,
                 ),
+                contextMenuBuilder: desktopSelectionContextMenuBuilder,
               ),
             ),
           ),

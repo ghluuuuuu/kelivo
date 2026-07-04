@@ -47,6 +47,7 @@ import 'citation_sources_sheet.dart';
 import 'chat_suggestion_bubbles.dart';
 import 'token_display_widget.dart';
 import '../../../theme/app_font_weights.dart';
+import '../../../shared/widgets/desktop_selection_toolbar.dart';
 
 final RegExp _urlSchemeRe = RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*:');
 
@@ -576,6 +577,7 @@ void _showToolDetail(BuildContext context, ToolUIPart part) {
                                 child: SelectableText(
                                   argsPretty,
                                   style: TextStyle(fontSize: 12),
+                                  contextMenuBuilder: desktopSelectionContextMenuBuilder,
                                 ),
                               ),
                               const SizedBox(height: 12),
@@ -606,6 +608,7 @@ void _showToolDetail(BuildContext context, ToolUIPart part) {
                                 child: SelectableText(
                                   resultText,
                                   style: TextStyle(fontSize: 12),
+                                  contextMenuBuilder: desktopSelectionContextMenuBuilder,
                                 ),
                               ),
                               if (images.isNotEmpty) ...[
@@ -723,6 +726,7 @@ void _showToolDetail(BuildContext context, ToolUIPart part) {
                     child: SelectableText(
                       argsPretty,
                       style: TextStyle(fontSize: 12),
+                      contextMenuBuilder: desktopSelectionContextMenuBuilder,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -749,6 +753,7 @@ void _showToolDetail(BuildContext context, ToolUIPart part) {
                     child: SelectableText(
                       resultText,
                       style: TextStyle(fontSize: 12),
+                      contextMenuBuilder: desktopSelectionContextMenuBuilder,
                     ),
                   ),
                   if (images.isNotEmpty) ...[
@@ -1740,6 +1745,7 @@ class _ChatMessageWidgetState extends State<ChatMessageWidget> {
     return isDesktop
         ? SelectionArea(
             key: ValueKey('user_${widget.message.id}'),
+            contextMenuBuilder: desktopSelectionContextMenuBuilder,
             child: content,
           )
         : content;
@@ -2035,6 +2041,7 @@ class _ChatMessageWidgetState extends State<ChatMessageWidget> {
     return RepaintBoundary(
       child: SelectionArea(
         key: ValueKey('assistant_${widget.message.id}'),
+        contextMenuBuilder: desktopSelectionContextMenuBuilder,
         child: DefaultTextStyle.merge(
           style: TextStyle(fontSize: baseAssistant, height: 1.5),
           child: assistantContent,
@@ -2511,6 +2518,7 @@ class _ChatMessageWidgetState extends State<ChatMessageWidget> {
                                 key: ValueKey(
                                   'translation_${widget.message.id}',
                                 ),
+                                contextMenuBuilder: desktopSelectionContextMenuBuilder,
                                 child: Builder(
                                   builder: (context) {
                                     final bool isDesktop =
@@ -3211,7 +3219,7 @@ class SubAgentInlineConversation extends StatelessWidget {
 
     Widget wrapSelectable(String key, Widget child) {
       if (!isDesktop) return child;
-      return SelectionArea(key: ValueKey(key), child: child);
+      return SelectionArea(key: ValueKey(key), contextMenuBuilder: desktopSelectionContextMenuBuilder, child: child);
     }
 
     final events = _mergeSnapshots(messages, task);
@@ -4487,17 +4495,17 @@ class _ChainOfThoughtReasoningStepState
                 child: SingleChildScrollView(
                   controller: _scroll,
                   physics: const BouncingScrollPhysics(),
-                  child: SelectionArea(child: reasoningContent(display)),
+                  child: SelectionArea(contextMenuBuilder: desktopSelectionContextMenuBuilder, child: reasoningContent(display)),
                 ),
               )
             : SingleChildScrollView(
                 controller: _scroll,
                 physics: const NeverScrollableScrollPhysics(),
-                child: SelectionArea(child: reasoningContent(display)),
+                child: SelectionArea(contextMenuBuilder: desktopSelectionContextMenuBuilder, child: reasoningContent(display)),
               ),
       );
     } else if (state == _ReasoningStepState.expanded) {
-      content = SelectionArea(child: reasoningContent(display));
+      content = SelectionArea(contextMenuBuilder: desktopSelectionContextMenuBuilder, child: reasoningContent(display));
     }
 
     return _TimelineStepShell(
@@ -5378,6 +5386,7 @@ class _ToolCallItemState extends State<_ToolCallItem> {
                                   child: SelectableText(
                                     argsPretty,
                                     style: TextStyle(fontSize: 12),
+                                    contextMenuBuilder: desktopSelectionContextMenuBuilder,
                                   ),
                                 ),
                                 const SizedBox(height: 12),
@@ -5408,6 +5417,7 @@ class _ToolCallItemState extends State<_ToolCallItem> {
                                   child: SelectableText(
                                     resultText,
                                     style: TextStyle(fontSize: 12),
+                                    contextMenuBuilder: desktopSelectionContextMenuBuilder,
                                   ),
                                 ),
                                 // Show images if available
@@ -5529,6 +5539,7 @@ class _ToolCallItemState extends State<_ToolCallItem> {
                       child: SelectableText(
                         argsPretty,
                         style: TextStyle(fontSize: 12),
+                        contextMenuBuilder: desktopSelectionContextMenuBuilder,
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -5555,6 +5566,7 @@ class _ToolCallItemState extends State<_ToolCallItem> {
                       child: SelectableText(
                         resultText,
                         style: TextStyle(fontSize: 12),
+                        contextMenuBuilder: desktopSelectionContextMenuBuilder,
                       ),
                     ),
                     // Show images if available
@@ -6836,7 +6848,7 @@ class _ReasoningSectionState extends State<_ReasoningSection>
     }
 
     // Enable long-press text selection in reasoning body
-    body = SelectionArea(child: body);
+    body = SelectionArea(contextMenuBuilder: desktopSelectionContextMenuBuilder, child: body);
 
     return AnimatedSize(
       duration: const Duration(milliseconds: 300),

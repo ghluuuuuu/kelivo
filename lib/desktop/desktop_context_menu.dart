@@ -34,8 +34,8 @@ Future<void> showDesktopContextMenuAt(
   final overlayBox = overlay.context.findRenderObject() as RenderBox?;
   if (overlayBox == null) return;
 
-  const double minMenuWidth = 160;
-  const double maxMenuWidth = 360;
+  const double minMenuWidth = 120;
+  const double maxMenuWidth = 280;
   final double menuWidth = _estimateMenuWidth(
     context,
     items,
@@ -44,7 +44,7 @@ Future<void> showDesktopContextMenuAt(
   );
   final screen = overlayBox.size;
   final double menuMaxHeight = screen.height * 0.5; // scroll if exceeds
-  final double estMenuHeight = (items.length * 44.0).clamp(44.0, menuMaxHeight);
+  final double estMenuHeight = (items.length * 36.0).clamp(36.0, menuMaxHeight);
   const double gap = 8; // offset from cursor
   final cs = Theme.of(context).colorScheme;
   final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -167,9 +167,9 @@ double _estimateMenuWidth(
       textDirection: TextDirection.ltr,
       maxLines: 1,
     )..layout(maxWidth: maxW);
-    double width = 12 /*left*/ + tp.width + 12 /*right*/;
+    double width = 10 /*left*/ + tp.width + 10 /*right*/;
     if (it.icon != null || it.svgAsset != null) {
-      width += 18 /*icon*/ + 10 /*gap*/;
+      width += 16 /*icon*/ + 8 /*gap*/;
     }
     if (width > maxText) maxText = width;
   }
@@ -188,8 +188,8 @@ Future<void> showDesktopAnchoredMenu(
   final topLeft = rb.localToGlobal(Offset.zero);
   final size = rb.size;
   // Center the menu horizontally under the avatar (neutralize internal gap)
-  const double minMenuWidth = 160;
-  const double maxMenuWidth = 360;
+  const double minMenuWidth = 120;
+  const double maxMenuWidth = 280;
   const double gap = 8; // should match showDesktopContextMenuAt gap
   final double menuWidth = _estimateMenuWidth(
     context,
@@ -282,29 +282,29 @@ class _GlassMenuItemState extends State<_GlassMenuItem> {
           widget.onTap?.call();
         },
         child: Container(
-          height: 44,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
           alignment: Alignment.centerLeft,
           decoration: BoxDecoration(color: bg),
           child: Row(
             children: [
               if (widget.icon != null || widget.svgAsset != null) ...[
                 if (widget.icon != null)
-                  Icon(widget.icon, size: 18, color: ic)
+                  Icon(widget.icon, size: 16, color: ic)
                 else
                   SvgPicture.asset(
                     widget.svgAsset!,
-                    width: 18,
-                    height: 18,
+                    width: 16,
+                    height: 16,
                     colorFilter: ColorFilter.mode(ic, BlendMode.srcIn),
                   ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
               ],
               Expanded(
                 child: Text(
                   widget.label,
                   style: TextStyle(
-                    fontSize: 14.5,
+                    fontSize: 13.5,
                     color: fg,
                     decoration: TextDecoration.none,
                   ),

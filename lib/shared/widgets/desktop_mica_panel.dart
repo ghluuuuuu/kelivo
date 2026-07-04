@@ -24,11 +24,11 @@ class DesktopMicaPanel extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
     final radius = borderRadius ?? BorderRadius.zero;
     final bg = isDark
-        ? const Color(0x4D1A1A1D)
-        : const Color(0x66FFFFFF);
+        ? const Color.fromARGB(189, 18, 18, 20)
+        : const Color.fromARGB(182, 255, 255, 255);
     final overlay = isDark
-        ? Colors.white.withValues(alpha: 0.060)
-        : Colors.white.withValues(alpha: 0.22);
+        ? Colors.white.withValues(alpha: 0.01)
+        : Colors.white.withValues(alpha: 0.01);
     final resolvedBorder =
         border ??
         Border.all(

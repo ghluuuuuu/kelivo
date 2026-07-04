@@ -3,6 +3,7 @@ import '../core/models/chat_message.dart';
 import '../l10n/app_localizations.dart';
 import '../icons/lucide_adapter.dart';
 import '../shared/widgets/snackbar.dart';
+import '../shared/widgets/desktop_selection_toolbar.dart';
 import 'package:flutter/services.dart';
 import '../theme/app_font_weights.dart';
 
@@ -108,6 +109,7 @@ class _SelectCopyDesktopDialog extends StatelessWidget {
                         child: SingleChildScrollView(
                           padding: const EdgeInsets.all(12),
                           child: SelectionArea(
+                            contextMenuBuilder: desktopSelectionContextMenuBuilder,
                             child: Text(
                               message.content,
                               style: TextStyle(fontSize: 15, height: 1.5),

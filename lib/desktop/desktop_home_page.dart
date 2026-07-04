@@ -7,6 +7,7 @@ import 'window_title_bar.dart';
 import 'desktop_settings_page.dart';
 import 'desktop_translate_page.dart';
 import '../features/settings/pages/storage_space_page.dart';
+import '../shared/widgets/desktop_mica_panel.dart';
 import 'package:window_manager/window_manager.dart';
 import 'dart:async';
 import 'hotkeys/hotkey_event_bus.dart';
@@ -212,26 +213,33 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
             Expanded(
               // Keep all pages alive so ongoing chat streams are not canceled
               // when switching tabs (Chat/Translate/Settings) on desktop.
-              child: ColoredBox(
-                color: Theme.of(context).colorScheme.surface,
-                child: IndexedStack(
-                  index: _tabIndex,
-                  children: [
-                    // Chat page remains mounted
-                    const DesktopChatPage(),
-                    // Translate page remains mounted
-                    const DesktopTranslatePage(key: ValueKey('translate_page')),
-                    _storageVisited
-                        ? const StorageSpacePage(
-                            key: ValueKey('storage_space_page'),
-                            embedded: true,
-                          )
-                        : const SizedBox.shrink(),
-                    DesktopSettingsPage(
-                      key: const ValueKey('settings_page'),
-                      initialProviderKey: widget.initialProviderKey,
-                    ),
-                  ],
+              child: ClipRRect(
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(8),
+                ),
+                child: ColoredBox(
+                  color: Theme.of(context).colorScheme.surface,
+                  child: IndexedStack(
+                    index: _tabIndex,
+                    children: [
+                      // Chat page remains mounted
+                      const DesktopChatPage(),
+                      // Translate page remains mounted
+                      const DesktopTranslatePage(
+                        key: ValueKey('translate_page'),
+                      ),
+                      _storageVisited
+                          ? const StorageSpacePage(
+                              key: ValueKey('storage_space_page'),
+                              embedded: true,
+                            )
+                          : const SizedBox.shrink(),
+                      DesktopSettingsPage(
+                        key: const ValueKey('settings_page'),
+                        initialProviderKey: widget.initialProviderKey,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -246,6 +254,31 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
                   Expanded(
                     child: Stack(
                       children: [
+                        Positioned.fill(
+                          left: DesktopNavRail.width,
+                          child: Column(
+                            children: [
+                              const SizedBox(height: 40),
+                              Expanded(
+                                child: ColoredBox(
+                                  color: Theme.of(context).colorScheme.surface,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Positioned(
+                          left: DesktopNavRail.width,
+                          top: 0,
+                          width: 8,
+                          height: 8,
+                          child: const DesktopMicaPanel(
+                            border: Border.fromBorderSide(
+                              BorderSide(color: Colors.transparent, width: 0),
+                            ),
+                            child: SizedBox.expand(),
+                          ),
+                        ),
                         body,
                         // Inject the lazily-built settings page into the IndexedStack when needed
                         // to pass initialProviderKey without dropping chat state.
