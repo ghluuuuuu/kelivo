@@ -1,9 +1,10 @@
 import 'package:flutter/foundation.dart'
-    show kIsWeb, defaultTargetPlatform, TargetPlatform;
+    show debugPrint, kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../l10n/app_localizations.dart';
+import 'desktop_window_controller.dart';
 
 /// Desktop tray + window close behaviour controller.
 ///
@@ -125,9 +126,13 @@ class DesktopTrayController with TrayListener, WindowListener {
   Future<void> _showWindow() async {
     if (!_isDesktop) return;
     try {
-      await windowManager.show();
-      await windowManager.focus();
-    } catch (_) {}
+      await DesktopWindowController.instance.showFromTray();
+    } catch (error, stackTrace) {
+      debugPrint(
+        '[DesktopTrayController] Failed to restore the window: '
+        '$error\n$stackTrace',
+      );
+    }
   }
 
   Future<void> _exitApp() async {
@@ -204,7 +209,12 @@ class DesktopTrayController with TrayListener, WindowListener {
     try {
       final isPreventClose = await windowManager.isPreventClose();
       if (!isPreventClose) return;
-      await windowManager.hide();
-    } catch (_) {}
+      await DesktopWindowController.instance.minimizeToTray();
+    } catch (error, stackTrace) {
+      debugPrint(
+        '[DesktopTrayController] Failed to minimize the window to tray: '
+        '$error\n$stackTrace',
+      );
+    }
   }
 }

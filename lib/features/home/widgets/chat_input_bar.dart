@@ -77,6 +77,9 @@ class ChatInputBar extends StatefulWidget {
     this.supportsReasoning = true,
     this.showMcpButton = false,
     this.mcpActive = false,
+    this.showDesktopToolsButton = false,
+    this.desktopToolsActive = false,
+    this.onOpenDesktopTools,
     this.showMiniMapButton = false,
     this.onOpenMiniMap,
     this.onPickCamera,
@@ -132,6 +135,9 @@ class ChatInputBar extends StatefulWidget {
   final bool supportsReasoning;
   final bool showMcpButton;
   final bool mcpActive;
+  final bool showDesktopToolsButton;
+  final bool desktopToolsActive;
+  final VoidCallback? onOpenDesktopTools;
   final bool showMiniMapButton;
   final VoidCallback? onOpenMiniMap;
   final VoidCallback? onPickCamera;
@@ -1131,6 +1137,26 @@ class _ChatInputBarState extends State<ChatInputBar>
                 icon: Lucide.Hammer,
                 label: l10n.chatInputBarMcpServersTooltip,
                 onTap: lockTap(widget.onOpenMcp),
+              ),
+            ),
+          );
+        }
+
+        // Desktop tools button
+        if (widget.showDesktopToolsButton) {
+          actions.add(
+            _OverflowAction(
+              width: normalButtonW,
+              builder: () => _CompactIconButton(
+                tooltip: l10n.chatInputBarDesktopToolsTooltip,
+                icon: Lucide.FolderTerminal,
+                active: widget.desktopToolsActive,
+                onTap: lockTap(widget.onOpenDesktopTools),
+              ),
+              menu: DesktopContextMenuItem(
+                icon: Lucide.FolderTerminal,
+                label: l10n.chatInputBarDesktopToolsTooltip,
+                onTap: lockTap(widget.onOpenDesktopTools),
               ),
             ),
           );

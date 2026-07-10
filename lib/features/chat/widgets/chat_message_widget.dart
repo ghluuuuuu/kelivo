@@ -131,6 +131,20 @@ IconData _toolIconFor(String name, [Map<String, dynamic> args = const {}]) {
       return Lucide.Earth;
     case 'builtin_search':
       return Lucide.Search;
+    case 'desktop_file_read':
+      return Lucide.FileText;
+    case 'desktop_file_write':
+      return Lucide.FilePen;
+    case 'desktop_file_edit':
+      return Lucide.FileDiff;
+    case 'desktop_glob':
+      return Lucide.Search;
+    case 'desktop_grep':
+      return Lucide.SearchCode;
+    case 'desktop_bash':
+      return Lucide.Terminal;
+    case 'desktop_todo_write':
+      return Lucide.ListChecks;
     default:
       return Lucide.Wrench;
   }
@@ -156,7 +170,9 @@ Widget _buildToolIconWidget(
     final ch = (subName != null && subName.isNotEmpty)
         ? subName.characters.first.toUpperCase()
         : 'A';
-    final cs = context != null ? Theme.of(context).colorScheme : ColorScheme.fromSeed(seedColor: Colors.blue);
+    final cs = context != null
+        ? Theme.of(context).colorScheme
+        : ColorScheme.fromSeed(seedColor: Colors.blue);
     return Container(
       width: size,
       height: size,
@@ -222,10 +238,7 @@ Widget _buildSubAgentAvatarIcon(String avatar, {double size = 16}) {
       width: size,
       height: size,
       alignment: Alignment.center,
-      child: Text(
-        avatar,
-        style: TextStyle(fontSize: size * 0.7),
-      ),
+      child: Text(avatar, style: TextStyle(fontSize: size * 0.7)),
     ),
   );
 }
@@ -502,14 +515,14 @@ void _showToolDetail(BuildContext context, ToolUIPart part) {
                       padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
                       child: Row(
                         children: [
-                        _buildToolIconWidget(
-                          part.toolName,
-                          part.arguments,
-                          metadata: part.metadata,
-                          size: 18,
-                          color: cs.primary,
-                          context: context,
-                        ),
+                          _buildToolIconWidget(
+                            part.toolName,
+                            part.arguments,
+                            metadata: part.metadata,
+                            size: 18,
+                            color: cs.primary,
+                            context: context,
+                          ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
@@ -577,7 +590,8 @@ void _showToolDetail(BuildContext context, ToolUIPart part) {
                                 child: SelectableText(
                                   argsPretty,
                                   style: TextStyle(fontSize: 12),
-                                  contextMenuBuilder: desktopSelectionContextMenuBuilder,
+                                  contextMenuBuilder:
+                                      desktopSelectionContextMenuBuilder,
                                 ),
                               ),
                               const SizedBox(height: 12),
@@ -608,7 +622,8 @@ void _showToolDetail(BuildContext context, ToolUIPart part) {
                                 child: SelectableText(
                                   resultText,
                                   style: TextStyle(fontSize: 12),
-                                  contextMenuBuilder: desktopSelectionContextMenuBuilder,
+                                  contextMenuBuilder:
+                                      desktopSelectionContextMenuBuilder,
                                 ),
                               ),
                               if (images.isNotEmpty) ...[
@@ -2518,7 +2533,8 @@ class _ChatMessageWidgetState extends State<ChatMessageWidget> {
                                 key: ValueKey(
                                   'translation_${widget.message.id}',
                                 ),
-                                contextMenuBuilder: desktopSelectionContextMenuBuilder,
+                                contextMenuBuilder:
+                                    desktopSelectionContextMenuBuilder,
                                 child: Builder(
                                   builder: (context) {
                                     final bool isDesktop =
@@ -3219,7 +3235,11 @@ class SubAgentInlineConversation extends StatelessWidget {
 
     Widget wrapSelectable(String key, Widget child) {
       if (!isDesktop) return child;
-      return SelectionArea(key: ValueKey(key), contextMenuBuilder: desktopSelectionContextMenuBuilder, child: child);
+      return SelectionArea(
+        key: ValueKey(key),
+        contextMenuBuilder: desktopSelectionContextMenuBuilder,
+        child: child,
+      );
     }
 
     final events = _mergeSnapshots(messages, task);
@@ -3454,12 +3474,14 @@ class SubAgentInlineConversation extends StatelessWidget {
           last.text = content;
         }
       } else {
-        events.add(_SubAgentEvent(
-          type: type,
-          text: type == _SubAgentEventType.text ? content : '',
-          reasoning: type == _SubAgentEventType.reasoning ? reasoning : '',
-          toolEvents: type == _SubAgentEventType.tool ? toolEvents : const [],
-        ));
+        events.add(
+          _SubAgentEvent(
+            type: type,
+            text: type == _SubAgentEventType.text ? content : '',
+            reasoning: type == _SubAgentEventType.reasoning ? reasoning : '',
+            toolEvents: type == _SubAgentEventType.tool ? toolEvents : const [],
+          ),
+        );
         lastType = type;
       }
     }
@@ -3488,23 +3510,27 @@ class SubAgentInlineConversation extends StatelessWidget {
           blocks.add(_SubAgentRenderBlock.text(event.text));
         }
       } else if (event.type == _SubAgentEventType.reasoning) {
-        pendingSteps.add(_TimelineStepData.reasoning(
-          reasoning: ReasoningSegment(
-            text: event.reasoning,
-            expanded: false,
-            loading: false,
+        pendingSteps.add(
+          _TimelineStepData.reasoning(
+            reasoning: ReasoningSegment(
+              text: event.reasoning,
+              expanded: false,
+              loading: false,
+            ),
+            reasoningCountAfter: ++reasoningCount,
+            toolCountAfter: toolCount,
           ),
-          reasoningCountAfter: ++reasoningCount,
-          toolCountAfter: toolCount,
-        ));
+        );
       } else if (event.type == _SubAgentEventType.tool) {
         final steps = _pairToolEvents(event.toolEvents);
         for (final step in steps) {
-          pendingSteps.add(_TimelineStepData.tool(
-            tool: step,
-            reasoningCountAfter: reasoningCount,
-            toolCountAfter: ++toolCount,
-          ));
+          pendingSteps.add(
+            _TimelineStepData.tool(
+              tool: step,
+              reasoningCountAfter: reasoningCount,
+              toolCountAfter: ++toolCount,
+            ),
+          );
         }
       }
     }
@@ -3520,13 +3546,15 @@ class SubAgentInlineConversation extends StatelessWidget {
       final type = (e['type'] ?? '').toString();
       final id = (e['id'] ?? '').toString();
       if (type == 'tool_call') {
-        steps.add(_SubAgentToolPair(
-          id: id,
-          name: (e['name'] ?? '').toString(),
-          arguments:
-              (e['arguments'] as Map?)?.cast<String, dynamic>() ?? const {},
-          result: null,
-        ));
+        steps.add(
+          _SubAgentToolPair(
+            id: id,
+            name: (e['name'] ?? '').toString(),
+            arguments:
+                (e['arguments'] as Map?)?.cast<String, dynamic>() ?? const {},
+            result: null,
+          ),
+        );
       } else if (type == 'tool_result') {
         final name = (e['name'] ?? '').toString();
         final content = (e['content'] ?? '').toString();
@@ -3557,26 +3585,30 @@ class SubAgentInlineConversation extends StatelessWidget {
             durationMs: durationMs,
           );
         } else {
-          steps.add(_SubAgentToolPair(
-            id: id,
-            name: name,
-            arguments: const {},
-            result: content,
-            durationMs: durationMs,
-          ));
+          steps.add(
+            _SubAgentToolPair(
+              id: id,
+              name: name,
+              arguments: const {},
+              result: content,
+              durationMs: durationMs,
+            ),
+          );
         }
       }
     }
 
     return steps
-        .map((s) => ToolUIPart(
-              id: s.id,
-              toolName: s.name,
-              arguments: s.arguments,
-              content: s.result,
-              loading: s.result == null,
-              durationMs: s.durationMs,
-            ))
+        .map(
+          (s) => ToolUIPart(
+            id: s.id,
+            toolName: s.name,
+            arguments: s.arguments,
+            content: s.result,
+            loading: s.result == null,
+            durationMs: s.durationMs,
+          ),
+        )
         .toList();
   }
 }
@@ -4495,17 +4527,26 @@ class _ChainOfThoughtReasoningStepState
                 child: SingleChildScrollView(
                   controller: _scroll,
                   physics: const BouncingScrollPhysics(),
-                  child: SelectionArea(contextMenuBuilder: desktopSelectionContextMenuBuilder, child: reasoningContent(display)),
+                  child: SelectionArea(
+                    contextMenuBuilder: desktopSelectionContextMenuBuilder,
+                    child: reasoningContent(display),
+                  ),
                 ),
               )
             : SingleChildScrollView(
                 controller: _scroll,
                 physics: const NeverScrollableScrollPhysics(),
-                child: SelectionArea(contextMenuBuilder: desktopSelectionContextMenuBuilder, child: reasoningContent(display)),
+                child: SelectionArea(
+                  contextMenuBuilder: desktopSelectionContextMenuBuilder,
+                  child: reasoningContent(display),
+                ),
               ),
       );
     } else if (state == _ReasoningStepState.expanded) {
-      content = SelectionArea(contextMenuBuilder: desktopSelectionContextMenuBuilder, child: reasoningContent(display));
+      content = SelectionArea(
+        contextMenuBuilder: desktopSelectionContextMenuBuilder,
+        child: reasoningContent(display),
+      );
     }
 
     return _TimelineStepShell(
@@ -4569,7 +4610,10 @@ class _ChainOfThoughtToolStepState extends State<_ChainOfThoughtToolStep> {
     }
     // Auto-collapse sub-agent when it finishes loading,
     // ONLY if the user hasn't manually toggled it before
-    if (_isSubAgent && oldWidget.part.loading && !widget.part.loading && !_hasUserToggledSubAgent) {
+    if (_isSubAgent &&
+        oldWidget.part.loading &&
+        !widget.part.loading &&
+        !_hasUserToggledSubAgent) {
       setState(() {
         _subAgentExpanded = false;
       });
@@ -4677,15 +4721,20 @@ class _ChainOfThoughtToolStepState extends State<_ChainOfThoughtToolStep> {
           )
         : widget.part.loading && !isPendingApproval
         ? (_isSubAgent
-            ? _buildToolIconWidget(
-                widget.part.toolName,
-                widget.part.arguments,
-                metadata: widget.part.metadata,
-                size: 16,
-                color: fg.strong,
-                context: context,
-              )
-            : LoadingIndicator(height: 12, dotSize: 3, spacing: 2, color: fg.strong))
+              ? _buildToolIconWidget(
+                  widget.part.toolName,
+                  widget.part.arguments,
+                  metadata: widget.part.metadata,
+                  size: 16,
+                  color: fg.strong,
+                  context: context,
+                )
+              : LoadingIndicator(
+                  height: 12,
+                  dotSize: 3,
+                  spacing: 2,
+                  color: fg.strong,
+                ))
         : _buildToolIconWidget(
             widget.part.toolName,
             widget.part.arguments,
@@ -4712,12 +4761,11 @@ class _ChainOfThoughtToolStepState extends State<_ChainOfThoughtToolStep> {
       }
       elapsedMs = widget.part.metadata?['elapsedMs'] as int?;
     }
-    final subAgentTotalTokens =
-        (subAgentUsage?['totalTokens'] as num?)?.toInt();
-    final tokenText =
-        subAgentTotalTokens != null && subAgentTotalTokens > 0
-            ? ' • ${_formatTokens(subAgentTotalTokens)} tokens'
-            : '';
+    final subAgentTotalTokens = (subAgentUsage?['totalTokens'] as num?)
+        ?.toInt();
+    final tokenText = subAgentTotalTokens != null && subAgentTotalTokens > 0
+        ? ' • ${_formatTokens(subAgentTotalTokens)} tokens'
+        : '';
     final elapsedText = elapsedMs != null && elapsedMs > 0
         ? ' • ${_formatDuration(elapsedMs)}'
         : '';
@@ -4740,34 +4788,20 @@ class _ChainOfThoughtToolStepState extends State<_ChainOfThoughtToolStep> {
           ),
           if (_isSubAgent && tokenText.isNotEmpty) ...[
             const SizedBox(width: 4),
-            Text(
-              tokenText,
-              style: TextStyle(
-                fontSize: 11,
-                color: fg.muted,
-              ),
-            ),
+            Text(tokenText, style: TextStyle(fontSize: 11, color: fg.muted)),
           ],
           if (_isSubAgent && elapsedText.isNotEmpty) ...[
             const SizedBox(width: 4),
-            Text(
-              elapsedText,
-              style: TextStyle(
-                fontSize: 11,
-                color: fg.muted,
-              ),
-            ),
+            Text(elapsedText, style: TextStyle(fontSize: 11, color: fg.muted)),
           ],
-          if (!_isSubAgent && !_isAskUser &&
+          if (!_isSubAgent &&
+              !_isAskUser &&
               widget.part.durationMs != null &&
               widget.part.durationMs! > 0) ...[
             const SizedBox(width: 4),
             Text(
               ' • ${_formatDuration(widget.part.durationMs!)}',
-              style: TextStyle(
-                fontSize: 11,
-                color: fg.muted,
-              ),
+              style: TextStyle(fontSize: 11, color: fg.muted),
             ),
           ],
         ],
@@ -5386,7 +5420,8 @@ class _ToolCallItemState extends State<_ToolCallItem> {
                                   child: SelectableText(
                                     argsPretty,
                                     style: TextStyle(fontSize: 12),
-                                    contextMenuBuilder: desktopSelectionContextMenuBuilder,
+                                    contextMenuBuilder:
+                                        desktopSelectionContextMenuBuilder,
                                   ),
                                 ),
                                 const SizedBox(height: 12),
@@ -5417,7 +5452,8 @@ class _ToolCallItemState extends State<_ToolCallItem> {
                                   child: SelectableText(
                                     resultText,
                                     style: TextStyle(fontSize: 12),
-                                    contextMenuBuilder: desktopSelectionContextMenuBuilder,
+                                    contextMenuBuilder:
+                                        desktopSelectionContextMenuBuilder,
                                   ),
                                 ),
                                 // Show images if available
@@ -6848,7 +6884,10 @@ class _ReasoningSectionState extends State<_ReasoningSection>
     }
 
     // Enable long-press text selection in reasoning body
-    body = SelectionArea(contextMenuBuilder: desktopSelectionContextMenuBuilder, child: body);
+    body = SelectionArea(
+      contextMenuBuilder: desktopSelectionContextMenuBuilder,
+      child: body,
+    );
 
     return AnimatedSize(
       duration: const Duration(milliseconds: 300),

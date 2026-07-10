@@ -4865,6 +4865,12 @@ abstract class AppLocalizations {
   /// **'MCP Servers'**
   String get chatInputBarMcpServersTooltip;
 
+  /// No description provided for @chatInputBarDesktopToolsTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Desktop Tools'**
+  String get chatInputBarDesktopToolsTooltip;
+
   /// No description provided for @chatInputBarMoreTooltip.
   ///
   /// In en, this message translates to:
@@ -10291,6 +10297,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Max Context'**
   String get contextProgressMax;
+
+  /// No description provided for @desktopToolsPopoverTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Desktop Tools Settings'**
+  String get desktopToolsPopoverTitle;
+
+  /// No description provided for @desktopToolsWorkingDirectoryLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Working Directory'**
+  String get desktopToolsWorkingDirectoryLabel;
+
+  /// No description provided for @desktopToolsNoWorkingDirectory.
+  ///
+  /// In en, this message translates to:
+  /// **'No working directory set'**
+  String get desktopToolsNoWorkingDirectory;
+
+  /// No description provided for @desktopToolsBrowseButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse...'**
+  String get desktopToolsBrowseButton;
+
+  /// No description provided for @desktopToolsShellExecutionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow Shell Execution'**
+  String get desktopToolsShellExecutionLabel;
+
+  /// No description provided for @desktopToolsShellExecutionWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Shell execution allows the AI to run commands on your computer. Use with caution.'**
+  String get desktopToolsShellExecutionWarning;
 }
 
 class _AppLocalizationsDelegate

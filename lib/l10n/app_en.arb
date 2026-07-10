@@ -1106,6 +1106,7 @@
   "chatInputBarOnlineSearchTooltip": "Online Search",
   "chatInputBarReasoningStrengthTooltip": "Reasoning Strength",
   "chatInputBarMcpServersTooltip": "MCP Servers",
+  "chatInputBarDesktopToolsTooltip": "Desktop Tools",
   "chatInputBarMoreTooltip": "Add",
   "chatInputBarImageMode": "Image mode",
   "chatInputBarDisableImageModeTooltip": "Turn off image mode",
@@ -2395,5 +2396,11 @@
   "contextProgressInput": "Input",
   "contextProgressOutput": "Output",
   "contextProgressTotal": "Total Context",
-  "contextProgressMax": "Max Context"
+  "contextProgressMax": "Max Context",
+  "desktopToolsPopoverTitle": "Desktop Tools Settings",
+  "desktopToolsWorkingDirectoryLabel": "Working Directory",
+  "desktopToolsNoWorkingDirectory": "No working directory set",
+  "desktopToolsBrowseButton": "Browse...",
+  "desktopToolsShellExecutionLabel": "Allow Shell Execution",
+  "desktopToolsShellExecutionWarning": "Shell execution allows the AI to run commands on your computer. Use with caution."
 }

@@ -880,6 +880,7 @@
   "chatInputBarOnlineSearchTooltip": "联网搜索",
   "chatInputBarReasoningStrengthTooltip": "思维链强度",
   "chatInputBarMcpServersTooltip": "MCP服务器",
+  "chatInputBarDesktopToolsTooltip": "桌面工具",
   "chatInputBarMoreTooltip": "更多",
   "chatInputBarImageMode": "绘图模式",
   "chatInputBarDisableImageModeTooltip": "关闭绘图模式",
@@ -1969,5 +1970,11 @@
   "contextProgressInput": "输入",
   "contextProgressOutput": "输出",
   "contextProgressTotal": "总上下文",
-  "contextProgressMax": "最大上下文"
+  "contextProgressMax": "最大上下文",
+  "desktopToolsPopoverTitle": "桌面工具设置",
+  "desktopToolsWorkingDirectoryLabel": "工作目录",
+  "desktopToolsNoWorkingDirectory": "未设置工作目录",
+  "desktopToolsBrowseButton": "浏览...",
+  "desktopToolsShellExecutionLabel": "允许执行命令",
+  "desktopToolsShellExecutionWarning": "Shell 执行允许 AI 在您的电脑上运行命令。请谨慎使用。"
 }

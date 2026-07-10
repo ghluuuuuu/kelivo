@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 import '../../../core/models/assistant.dart';
 import '../../../core/models/chat_message.dart';
+import '../../../core/models/conversation.dart';
 import '../../../core/providers/model_provider.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/services/api/chat_api_service.dart';
@@ -179,6 +180,7 @@ class GenerationController {
     String modelId,
     bool hasBuiltInSearch, {
     SubAgentContext? subAgentContext,
+    Conversation? conversation,
   }) {
     return toolHandlerService.buildToolDefinitions(
       settings,
@@ -188,6 +190,7 @@ class GenerationController {
       hasBuiltInSearch,
       isToolModel: isToolModel,
       subAgentContext: subAgentContext,
+      conversation: conversation,
     );
   }
 
@@ -199,6 +202,7 @@ class GenerationController {
     ToolApprovalService? approvalService,
     AskUserInteractionService? askUserService,
     SubAgentContext? subAgentContext,
+    Conversation? conversation,
   }) {
     return toolHandlerService.buildToolCallHandler(
       settings,
@@ -206,6 +210,7 @@ class GenerationController {
       approvalService: approvalService,
       askUserService: askUserService,
       subAgentContext: subAgentContext,
+      conversation: conversation,
     );
   }
 

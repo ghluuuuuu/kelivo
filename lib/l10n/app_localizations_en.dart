@@ -2587,6 +2587,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatInputBarMcpServersTooltip => 'MCP Servers';
 
   @override
+  String get chatInputBarDesktopToolsTooltip => 'Desktop Tools';
+
+  @override
   String get chatInputBarMoreTooltip => 'Add';
 
   @override
@@ -5590,4 +5593,23 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get contextProgressMax => 'Max Context';
+
+  @override
+  String get desktopToolsPopoverTitle => 'Desktop Tools Settings';
+
+  @override
+  String get desktopToolsWorkingDirectoryLabel => 'Working Directory';
+
+  @override
+  String get desktopToolsNoWorkingDirectory => 'No working directory set';
+
+  @override
+  String get desktopToolsBrowseButton => 'Browse...';
+
+  @override
+  String get desktopToolsShellExecutionLabel => 'Allow Shell Execution';
+
+  @override
+  String get desktopToolsShellExecutionWarning =>
+      'Shell execution allows the AI to run commands on your computer. Use with caution.';
 }

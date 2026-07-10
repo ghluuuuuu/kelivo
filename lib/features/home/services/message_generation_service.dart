@@ -206,6 +206,7 @@ class MessageGenerationService {
       modelId,
       hasBuiltInSearch,
       subAgentContext: subAgentContext,
+      conversation: currentConversation,
     );
     final onToolCall = toolDefs.isNotEmpty
         ? generationController.buildToolCallHandler(
@@ -214,6 +215,7 @@ class MessageGenerationService {
             approvalService: approvalService,
             askUserService: askUserService,
             subAgentContext: subAgentContext,
+            conversation: currentConversation,
           )
         : null;
 

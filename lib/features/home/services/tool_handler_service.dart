@@ -13,8 +13,11 @@ import '../../../core/services/api/chat_api_service.dart';
 import '../../../core/services/mcp/mcp_tool_service.dart';
 import '../../../core/services/search/search_tool_service.dart';
 import '../../../core/services/sub_agent/sub_agent_context.dart';
+import '../../../core/models/conversation.dart';
+import '../../../utils/platform_utils.dart';
 import 'sub_agent_runner.dart';
 import 'ask_user_interaction_service.dart';
+import 'desktop_tools_service.dart';
 import 'interactive_tool_lock.dart';
 import 'local_tools_service.dart';
 import 'tool_approval_service.dart';
@@ -204,6 +207,7 @@ class ToolHandlerService {
     bool hasBuiltInSearch, {
     required bool Function(String providerKey, String modelId) isToolModel,
     SubAgentContext? subAgentContext,
+    Conversation? conversation,
   }) {
     final List<Map<String, dynamic>> toolDefs = <Map<String, dynamic>>[];
     final supportsTools = isToolModel(providerKey, modelId);
@@ -227,6 +231,19 @@ class ToolHandlerService {
         supportsTools: supportsTools,
       ),
     );
+
+    // Desktop tools (file ops, shell, todo)
+    if (PlatformUtils.isDesktop && conversation != null) {
+      final wd = conversation.workingDirectory;
+      if (wd != null && wd.isNotEmpty) {
+        toolDefs.addAll(
+          DesktopToolsService.buildToolDefinitions(
+            workingDirectory: wd,
+            allowShellExecution: conversation.allowShellExecution,
+          ),
+        );
+      }
+    }
 
     // MCP tools
     final mcpTools = _buildMcpToolDefinitions(
@@ -453,6 +470,7 @@ class ToolHandlerService {
     ToolApprovalService? approvalService,
     AskUserInteractionService? askUserService,
     SubAgentContext? subAgentContext,
+    Conversation? conversation,
   }) {
     final mcp = contextProvider.read<McpProvider>();
     final toolSvc = contextProvider.read<McpToolService>();
@@ -484,13 +502,20 @@ class ToolHandlerService {
       ...toolSvc
           .listAvailableToolsForAssistant(mcp, assistantProvider, assistant?.id)
           .map((t) => t.name),
+      if (PlatformUtils.isDesktop &&
+          conversation != null &&
+          conversation.workingDirectory != null &&
+          conversation.workingDirectory!.isNotEmpty)
+        ...DesktopToolNames.allNames,
     };
 
     return (name, args, {toolCallId}) async {
       try {
         bool isCancelled() =>
             subAgentContext != null &&
-            subAgentContext.registry.isCancelled(subAgentContext.parentRequestId);
+            subAgentContext.registry.isCancelled(
+              subAgentContext.parentRequestId,
+            );
 
         if (isCancelled()) {
           return _toolError(
@@ -619,6 +644,20 @@ class ToolHandlerService {
         );
         if (localResult != null) {
           return localResult;
+        }
+
+        // Desktop tools
+        if (PlatformUtils.isDesktop && conversation != null) {
+          final desktopResult = await DesktopToolsService.tryHandleToolCall(
+            name,
+            args,
+            workingDirectory: conversation.workingDirectory,
+            allowShellExecution: conversation.allowShellExecution,
+            conversationId: conversation.id,
+          );
+          if (desktopResult != null) {
+            return desktopResult;
+          }
         }
 
         if (name == LocalToolNames.askUser &&

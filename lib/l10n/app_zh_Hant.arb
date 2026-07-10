@@ -838,6 +838,7 @@
   "chatInputBarOnlineSearchTooltip": "聯網搜尋",
   "chatInputBarReasoningStrengthTooltip": "思維鏈強度",
   "chatInputBarMcpServersTooltip": "MCP伺服器",
+  "chatInputBarDesktopToolsTooltip": "桌面工具",
   "chatInputBarMoreTooltip": "更多",
   "chatInputBarImageMode": "繪圖模式",
   "chatInputBarDisableImageModeTooltip": "關閉繪圖模式",
@@ -1969,5 +1970,11 @@
   "contextProgressInput": "輸入",
   "contextProgressOutput": "輸出",
   "contextProgressTotal": "總上下文",
-  "contextProgressMax": "最大上下文"
+  "contextProgressMax": "最大上下文",
+  "desktopToolsPopoverTitle": "桌面工具設定",
+  "desktopToolsWorkingDirectoryLabel": "工作目錄",
+  "desktopToolsNoWorkingDirectory": "未設定工作目錄",
+  "desktopToolsBrowseButton": "瀏覽...",
+  "desktopToolsShellExecutionLabel": "允許執行命令",
+  "desktopToolsShellExecutionWarning": "Shell 執行允許 AI 在您的電腦上執行命令。請謹慎使用。"
 }

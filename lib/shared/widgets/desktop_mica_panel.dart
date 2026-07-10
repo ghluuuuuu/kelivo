@@ -65,8 +65,8 @@ class _DesktopMicaPanelState extends State<DesktopMicaPanel>
 
     // When window is unfocused, transition to a more opaque, desaturated look
     final bgActive = isDark
-        ? const Color.fromARGB(189, 18, 18, 20)
-        : const Color.fromARGB(182, 255, 255, 255);
+        ? const Color.fromARGB(144, 18, 18, 20)
+        : const Color.fromARGB(132, 255, 255, 255);
     final bgInactive = isDark
         ? const Color.fromARGB(255, 18, 18, 20)
         : const Color.fromARGB(255, 243, 243, 243);

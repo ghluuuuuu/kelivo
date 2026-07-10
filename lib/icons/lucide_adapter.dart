@@ -187,4 +187,9 @@ class Lucide {
   static const IconData clock = lucide.LucideIcons.clock;
   static const IconData Wallet = lucide.LucideIcons.walletMinimal;
   static const IconData Coins = lucide.LucideIcons.coins;
+  static const IconData FolderTerminal = lucide.LucideIcons.folderCog;
+  static const IconData FilePen = lucide.LucideIcons.filePen;
+  static const IconData FileDiff = lucide.LucideIcons.fileDiff;
+  static const IconData SearchCode = lucide.LucideIcons.searchCode;
+  static const IconData ListChecks = lucide.LucideIcons.listChecks;
 }

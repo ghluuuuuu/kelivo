@@ -9,6 +9,8 @@ import '../../../core/providers/mcp_provider.dart';
 import '../../../core/providers/quick_phrase_provider.dart';
 import '../../../core/providers/instruction_injection_provider.dart';
 import '../../../core/providers/world_book_provider.dart';
+import '../../../core/services/chat/chat_service.dart';
+import '../../../utils/platform_utils.dart';
 import '../utils/model_display_helper.dart';
 import 'chat_input_bar.dart';
 import 'model_icon.dart';
@@ -44,6 +46,7 @@ class ChatInputSection extends StatelessWidget {
     this.onLongPressSelectModel,
     this.onOpenMcp,
     this.onLongPressMcp,
+    this.onOpenDesktopTools,
     this.onOpenSearch,
     this.onConfigureReasoning,
     this.onSend,
@@ -90,6 +93,7 @@ class ChatInputSection extends StatelessWidget {
   final VoidCallback? onLongPressSelectModel;
   final VoidCallback? onOpenMcp;
   final VoidCallback? onLongPressMcp;
+  final VoidCallback? onOpenDesktopTools;
   final VoidCallback? onOpenSearch;
   final VoidCallback? onConfigureReasoning;
   final Future<ChatInputSubmissionResult> Function(ChatInputData)? onSend;
@@ -180,6 +184,9 @@ class ChatInputSection extends StatelessWidget {
       onCancelQueuedInput: onCancelQueuedInput,
       showMcpButton: _shouldShowMcpButton(context, settings, a, pk, mid),
       mcpActive: _isMcpActive(context, a),
+      showDesktopToolsButton: _shouldShowDesktopToolsButton(context),
+      desktopToolsActive: _isDesktopToolsActive(context, conversationId),
+      onOpenDesktopTools: onOpenDesktopTools,
       showQuickPhraseButton: _hasQuickPhrases(context, a),
       onQuickPhrase: onQuickPhrase,
       onLongPressQuickPhrase: onLongPressQuickPhrase,
@@ -280,6 +287,18 @@ class ChatInputSection extends StatelessWidget {
     if (pk2 == null || mid3 == null) return false;
     final hasEnabledMcp = context.watch<McpProvider>().hasAnyEnabled;
     return isToolModel(pk2, mid3) && hasEnabledMcp;
+  }
+
+  bool _shouldShowDesktopToolsButton(BuildContext context) {
+    if (!PlatformUtils.isDesktop) return false;
+    return isTablet;
+  }
+
+  bool _isDesktopToolsActive(BuildContext context, String? conversationId) {
+    if (conversationId == null) return false;
+    final chat = context.read<ChatService>();
+    final wd = chat.getConversationWorkingDirectory(conversationId);
+    return wd != null && wd.isNotEmpty;
   }
 
   bool _isMcpActive(BuildContext context, Assistant? a) {

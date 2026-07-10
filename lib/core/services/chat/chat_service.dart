@@ -343,7 +343,6 @@ class ChatService extends ChangeNotifier {
   void discardTemporaryConversation(String id) =>
       _discardTemporaryConversation(id);
 
-
   Future<void> deleteConversation(String id) async {
     if (!_initialized) return;
 
@@ -693,6 +692,55 @@ class ChatService extends ChangeNotifier {
       set.remove(serverId);
     }
     await setConversationMcpServers(conversationId, set.toList());
+  }
+
+  // Conversation-scoped desktop tools working directory
+  String? getConversationWorkingDirectory(String conversationId) {
+    if (!_initialized) return null;
+    final c =
+        _conversationsBox.get(conversationId) ??
+        _draftConversations[conversationId];
+    return c?.workingDirectory;
+  }
+
+  Future<void> setConversationWorkingDirectory(
+    String conversationId,
+    String? directory,
+  ) async {
+    if (!_initialized) await init();
+    if (_draftConversations.containsKey(conversationId)) {
+      final draft = _draftConversations[conversationId]!;
+      draft.workingDirectory = directory;
+      draft.updatedAt = DateTime.now();
+      notifyListeners();
+      return;
+    }
+    final c = _conversationsBox.get(conversationId);
+    if (c == null) return;
+    c.workingDirectory = directory;
+    c.updatedAt = DateTime.now();
+    await c.save();
+    notifyListeners();
+  }
+
+  Future<void> setConversationAllowShellExecution(
+    String conversationId,
+    bool allowed,
+  ) async {
+    if (!_initialized) await init();
+    if (_draftConversations.containsKey(conversationId)) {
+      final draft = _draftConversations[conversationId]!;
+      draft.allowShellExecution = allowed;
+      draft.updatedAt = DateTime.now();
+      notifyListeners();
+      return;
+    }
+    final c = _conversationsBox.get(conversationId);
+    if (c == null) return;
+    c.allowShellExecution = allowed;
+    c.updatedAt = DateTime.now();
+    await c.save();
+    notifyListeners();
   }
 
   Future<void> renameConversation(String id, String newTitle) async {

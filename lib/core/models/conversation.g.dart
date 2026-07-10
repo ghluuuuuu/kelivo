@@ -30,13 +30,15 @@ class ConversationAdapter extends TypeAdapter<Conversation> {
       summary: fields[10] as String?,
       lastSummarizedMessageCount: fields[11] as int?,
       chatSuggestions: (fields[12] as List?)?.cast<String>(),
+      workingDirectory: fields[13] as String?,
+      allowShellExecution: fields[14] as bool?,
     );
   }
 
   @override
   void write(BinaryWriter writer, Conversation obj) {
     writer
-      ..writeByte(13)
+      ..writeByte(15)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -62,7 +64,11 @@ class ConversationAdapter extends TypeAdapter<Conversation> {
       ..writeByte(11)
       ..write(obj.lastSummarizedMessageCount)
       ..writeByte(12)
-      ..write(obj.chatSuggestions);
+      ..write(obj.chatSuggestions)
+      ..writeByte(13)
+      ..write(obj.workingDirectory)
+      ..writeByte(14)
+      ..write(obj.allowShellExecution);
   }
 
   @override

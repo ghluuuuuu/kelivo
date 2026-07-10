@@ -10,7 +10,6 @@ import 'package:window_manager/window_manager.dart';
 import 'desktop/desktop_window_controller.dart';
 import 'desktop/desktop_tray_controller.dart';
 import 'package:flutter_acrylic/window.dart';
-import 'package:flutter_acrylic/window_effect.dart';
 // import 'package:logging/logging.dart' as logging;
 // Theme is now managed in SettingsProvider
 import 'theme/theme_factory.dart';
@@ -372,6 +371,15 @@ class MyApp extends StatelessWidget {
                 home: _selectHome(),
                 builder: (ctx, child) {
                   final bright = Theme.of(ctx).brightness;
+                  if (!kIsWeb &&
+                      defaultTargetPlatform == TargetPlatform.windows) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      unawaited(
+                        DesktopWindowController.instance
+                            .syncWindowsAcrylicBrightness(bright),
+                      );
+                    });
+                  }
                   final overlay = bright == Brightness.dark
                       ? const SystemUiOverlayStyle(
                           statusBarColor: Colors.transparent,

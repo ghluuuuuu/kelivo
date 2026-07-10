@@ -28,6 +28,7 @@ import '../../../utils/platform_utils.dart';
 import '../../../desktop/search_provider_popover.dart';
 import '../../../desktop/reasoning_budget_popover.dart';
 import '../../../desktop/mcp_servers_popover.dart';
+import '../../../desktop/desktop_tools_popover.dart';
 import '../../../desktop/mini_map_popover.dart';
 import '../../../desktop/quick_phrase_popover.dart';
 import '../../../desktop/instruction_injection_popover.dart';
@@ -1259,6 +1260,18 @@ class _HomePageState extends State<HomePage>
             );
           } else {
             showAssistantMcpSheet(context, assistantId: a.id);
+          }
+        }
+      },
+      onOpenDesktopTools: () {
+        if (PlatformUtils.isDesktop) {
+          final conversationId = _controller.currentConversation?.id;
+          if (conversationId != null) {
+            showDesktopToolsPopover(
+              context,
+              anchorKey: _inputBarKey,
+              conversationId: conversationId,
+            );
           }
         }
       },

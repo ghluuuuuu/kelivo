@@ -51,6 +51,14 @@ class Conversation extends HiveObject {
   @HiveField(12)
   List<String> chatSuggestions;
 
+  // Working directory for desktop built-in tools (file ops, shell). Null = inactive.
+  @HiveField(13)
+  String? workingDirectory;
+
+  // Whether shell execution is allowed for this conversation (desktop only).
+  @HiveField(14)
+  bool? allowShellExecution;
+
   Conversation({
     String? id,
     required this.title,
@@ -65,6 +73,8 @@ class Conversation extends HiveObject {
     this.summary,
     int? lastSummarizedMessageCount,
     List<String>? chatSuggestions,
+    this.workingDirectory,
+    this.allowShellExecution,
   }) : id = id ?? const Uuid().v4(),
        createdAt = createdAt ?? DateTime.now(),
        updatedAt = updatedAt ?? DateTime.now(),
@@ -89,7 +99,10 @@ class Conversation extends HiveObject {
     String? summary,
     int? lastSummarizedMessageCount,
     List<String>? chatSuggestions,
+    String? workingDirectory,
+    bool? allowShellExecution,
     bool clearSummary = false,
+    bool clearWorkingDirectory = false,
   }) {
     return Conversation(
       id: id ?? this.id,
@@ -106,6 +119,10 @@ class Conversation extends HiveObject {
       lastSummarizedMessageCount:
           lastSummarizedMessageCount ?? this.lastSummarizedMessageCount,
       chatSuggestions: chatSuggestions ?? this.chatSuggestions,
+      workingDirectory: clearWorkingDirectory
+          ? null
+          : (workingDirectory ?? this.workingDirectory),
+      allowShellExecution: allowShellExecution ?? this.allowShellExecution,
     );
   }
 
@@ -124,6 +141,8 @@ class Conversation extends HiveObject {
       'summary': summary,
       'lastSummarizedMessageCount': lastSummarizedMessageCount,
       'chatSuggestions': chatSuggestions,
+      'workingDirectory': workingDirectory,
+      'allowShellExecution': allowShellExecution,
     };
   }
 
@@ -150,6 +169,8 @@ class Conversation extends HiveObject {
       chatSuggestions:
           (json['chatSuggestions'] as List?)?.cast<String>() ??
           const <String>[],
+      workingDirectory: json['workingDirectory'] as String?,
+      allowShellExecution: json['allowShellExecution'] as bool?,
     );
   }
 }

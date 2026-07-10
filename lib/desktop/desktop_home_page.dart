@@ -13,6 +13,7 @@ import 'dart:async';
 import 'hotkeys/hotkey_event_bus.dart';
 import 'hotkeys/chat_action_bus.dart';
 import 'desktop_settings_navigation_bus.dart';
+import 'desktop_window_controller.dart';
 
 /// Desktop home screen: left compact rail + main content.
 /// Phase 1 focuses on structure and platform-appropriate interactions/hover.
@@ -77,10 +78,9 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
             // 优先级：
             // 1. 如果窗口不可见或最小化，则显示并聚焦
             // 2. 如果窗口可见但未聚焦，则聚焦
-            // 3. 如果窗口可见且已聚焦，则隐藏
+            // 3. 如果窗口可见且已聚焦，则最小化到托盘
             if (!visible || minimized) {
-              await windowManager.show();
-              await windowManager.focus();
+              await DesktopWindowController.instance.showFromTray();
               // 如果当前是聊天页，显示窗口时聚焦输入框
               if (_tabIndex == 0) {
                 ChatActionBus.instance.fire(ChatAction.focusInput);
@@ -92,7 +92,7 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
                 ChatActionBus.instance.fire(ChatAction.focusInput);
               }
             } else {
-              await windowManager.hide();
+              await DesktopWindowController.instance.minimizeToTray();
             }
           } catch (_) {}
           break;
@@ -326,4 +326,3 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
 }
 
 // No extra router/shim; we import DesktopSettingsPage directly above.
-

@@ -1,13 +1,14 @@
 import 'package:flutter/foundation.dart'
     show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
-import 'package:window_manager/window_manager.dart';
+import 'package:bitsdojo_window/bitsdojo_window.dart';
 import 'package:flutter_acrylic/window.dart';
 import 'package:flutter_acrylic/window_effect.dart';
+import 'package:window_manager/window_manager.dart';
 
 import 'window_size_manager.dart';
+
 import 'dart:async';
-import 'package:bitsdojo_window/bitsdojo_window.dart';
 
 /// Handles desktop window initialization and persistence (size/position/maximized).
 class DesktopWindowController with WindowListener {
@@ -20,6 +21,12 @@ class DesktopWindowController with WindowListener {
   Timer? _moveDebounce;
   Timer? _resizeDebounce;
   static const _debounceDuration = Duration(milliseconds: 400);
+  static const _windowsAcrylicColor = Color.fromARGB(179, 255, 255, 255);
+  Brightness _windowsAcrylicBrightness =
+      WidgetsBinding.instance.platformDispatcher.platformBrightness;
+  Brightness? _requestedWindowsAcrylicBrightness;
+  Future<void> _windowsAcrylicUpdates = Future<void>.value();
+  bool _minimizedToTray = false;
 
   Future<void> initializeAndShow({String? title}) async {
     if (kIsWeb) return;
@@ -58,6 +65,7 @@ class DesktopWindowController with WindowListener {
 
     if (defaultTargetPlatform == TargetPlatform.windows) {
       await windowManager.setTitleBarStyle(TitleBarStyle.hidden);
+      await windowManager.waitUntilReadyToShow();
       doWhenWindowReady(() async {
         appWindow.minSize = options.minimumSize;
         appWindow.maxSize = options.maximumSize;
@@ -75,9 +83,7 @@ class DesktopWindowController with WindowListener {
           appWindow.show();
         }
 
-        await Window.setEffect(effect: WindowEffect.acrylic,
-  color: Color.fromARGB(179, 255, 255, 255),dark: true
-);
+        await _applyWindowsAcrylic(reason: 'initial window setup');
       });
     } else {
       await windowManager.waitUntilReadyToShow(options, () async {
@@ -91,11 +97,67 @@ class DesktopWindowController with WindowListener {
             await windowManager.setPosition(savedPos);
           } catch (_) {}
         }
-      });      
+      });
+    }
+  }
+
+  Future<void> _applyWindowsAcrylic({required String reason}) async {
+    if (defaultTargetPlatform != TargetPlatform.windows) return;
+
+    final brightness = _windowsAcrylicBrightness;
+    _windowsAcrylicUpdates = _windowsAcrylicUpdates.then((_) async {
+      try {
+        await Window.setEffect(
+          effect: WindowEffect.acrylic,
+          color: _windowsAcrylicColor,
+          dark: brightness == Brightness.dark,
+        );
+      } catch (error, stackTrace) {
+        debugPrint(
+          '[DesktopWindowController] Failed to apply Windows acrylic '
+          '($reason): $error\n$stackTrace',
+        );
+      }
+    });
+    await _windowsAcrylicUpdates;
+  }
+
+  Future<void> syncWindowsAcrylicBrightness(Brightness brightness) async {
+    if (defaultTargetPlatform != TargetPlatform.windows ||
+        _requestedWindowsAcrylicBrightness == brightness) {
+      return;
     }
 
+    _requestedWindowsAcrylicBrightness = brightness;
+    _windowsAcrylicBrightness = brightness;
+    await _applyWindowsAcrylic(reason: 'theme brightness changed');
+  }
 
-    
+  Future<void> minimizeToTray() async {
+    if (defaultTargetPlatform != TargetPlatform.windows) {
+      await windowManager.hide();
+      return;
+    }
+
+    await windowManager.setSkipTaskbar(true);
+    try {
+      await windowManager.minimize();
+      _minimizedToTray = true;
+    } catch (_) {
+      await windowManager.setSkipTaskbar(false);
+      rethrow;
+    }
+  }
+
+  Future<void> showFromTray() async {
+    if (defaultTargetPlatform == TargetPlatform.windows && _minimizedToTray) {
+      await windowManager.setSkipTaskbar(false);
+      await windowManager.restore();
+      _minimizedToTray = false;
+    } else {
+      await windowManager.show();
+    }
+    await windowManager.focus();
   }
 
   void _attachListeners() {

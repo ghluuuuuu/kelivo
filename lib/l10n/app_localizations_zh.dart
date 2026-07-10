@@ -2494,6 +2494,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatInputBarMcpServersTooltip => 'MCP服务器';
 
   @override
+  String get chatInputBarDesktopToolsTooltip => '桌面工具';
+
+  @override
   String get chatInputBarMoreTooltip => '更多';
 
   @override
@@ -5372,6 +5375,25 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get contextProgressMax => '最大上下文';
+
+  @override
+  String get desktopToolsPopoverTitle => '桌面工具设置';
+
+  @override
+  String get desktopToolsWorkingDirectoryLabel => '工作目录';
+
+  @override
+  String get desktopToolsNoWorkingDirectory => '未设置工作目录';
+
+  @override
+  String get desktopToolsBrowseButton => '浏览...';
+
+  @override
+  String get desktopToolsShellExecutionLabel => '允许执行命令';
+
+  @override
+  String get desktopToolsShellExecutionWarning =>
+      'Shell 执行允许 AI 在您的电脑上运行命令。请谨慎使用。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -7852,6 +7874,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get chatInputBarMcpServersTooltip => 'MCP服务器';
+
+  @override
+  String get chatInputBarDesktopToolsTooltip => '桌面工具';
 
   @override
   String get chatInputBarMoreTooltip => '更多';
@@ -10732,6 +10757,25 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get contextProgressMax => '最大上下文';
+
+  @override
+  String get desktopToolsPopoverTitle => '桌面工具设置';
+
+  @override
+  String get desktopToolsWorkingDirectoryLabel => '工作目录';
+
+  @override
+  String get desktopToolsNoWorkingDirectory => '未设置工作目录';
+
+  @override
+  String get desktopToolsBrowseButton => '浏览...';
+
+  @override
+  String get desktopToolsShellExecutionLabel => '允许执行命令';
+
+  @override
+  String get desktopToolsShellExecutionWarning =>
+      'Shell 执行允许 AI 在您的电脑上运行命令。请谨慎使用。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -13211,6 +13255,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get chatInputBarMcpServersTooltip => 'MCP伺服器';
+
+  @override
+  String get chatInputBarDesktopToolsTooltip => '桌面工具';
 
   @override
   String get chatInputBarMoreTooltip => '更多';
@@ -16092,4 +16139,23 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get contextProgressMax => '最大上下文';
+
+  @override
+  String get desktopToolsPopoverTitle => '桌面工具設定';
+
+  @override
+  String get desktopToolsWorkingDirectoryLabel => '工作目錄';
+
+  @override
+  String get desktopToolsNoWorkingDirectory => '未設定工作目錄';
+
+  @override
+  String get desktopToolsBrowseButton => '瀏覽...';
+
+  @override
+  String get desktopToolsShellExecutionLabel => '允許執行命令';
+
+  @override
+  String get desktopToolsShellExecutionWarning =>
+      'Shell 執行允許 AI 在您的電腦上執行命令。請謹慎使用。';
 }
