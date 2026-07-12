@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
+import '../l10n/app_localizations.dart';
 import '../shared/widgets/desktop_mica_panel.dart';
+import '../theme/app_font_weights.dart';
 
 /// A custom Windows title bar implemented in Flutter.
 ///
@@ -69,7 +71,38 @@ class _WindowTitleBarState extends State<WindowTitleBar> with WindowListener {
           ...widget.leftChildren,
           // https://github.com/leanflutter/window_manager/issues/136
           // Only the middle area should be draggable, not the buttons.
-          Expanded(child: DragToMoveArea(child: const SizedBox.expand())),
+          Expanded(
+            child: DragToMoveArea(
+              child: Row(
+                children: [
+                  const SizedBox(width: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: Image.asset(
+                      'assets/app_icon.png',
+                      width: 20,
+                      height: 20,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      AppLocalizations.of(context)!.aboutPageAppName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurface,
+                        fontSize: 13,
+                        fontWeight: AppFontWeights.semibold,
+                        decoration: TextDecoration.none,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
           WindowCaptionButton.minimize(
             brightness: brightness,
             onPressed: () => windowManager.minimize(),

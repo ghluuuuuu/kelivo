@@ -263,6 +263,14 @@ Finder _findSoftHorizontalRule() {
   return find.byKey(const ValueKey('markdown-soft-horizontal-rule'));
 }
 
+Finder _findViewportCodeBlockSlot(String kind) {
+  final prefix = 'viewport-code-block-$kind-';
+  return find.byWidgetPredicate((widget) {
+    final key = widget.key;
+    return key is ValueKey<String> && key.value.startsWith(prefix);
+  });
+}
+
 Widget _markdownHarness(
   String text, {
   double? width,
@@ -336,6 +344,41 @@ Widget _streamingMarkdownHarness(
                     child: SizedBox(width: width, child: child),
                   );
           },
+        ),
+      ),
+    ),
+  );
+}
+
+Widget _viewportMarkdownHarness({
+  required String text,
+  required ScrollController controller,
+  double leadingExtent = 1600,
+  bool exporting = false,
+}) {
+  SharedPreferences.setMockInitialValues({});
+  return ChangeNotifierProvider(
+    create: (_) => SettingsProvider(),
+    child: MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: ExportCaptureScope(
+          enabled: exporting,
+          child: SingleChildScrollView(
+            controller: controller,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(height: leadingExtent),
+                SizedBox(
+                  width: 360,
+                  child: MarkdownWithCodeHighlight(text: text),
+                ),
+                const SizedBox(height: 1600),
+              ],
+            ),
+          ),
         ),
       ),
     ),
@@ -447,6 +490,235 @@ Inline ***strong emphasis*** text.
         ),
         findsOneWidget,
       );
+    },
+  );
+
+  testWidgets(
+    'MarkdownWithCodeHighlight mounts code highlighting only near viewport',
+    (tester) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        _viewportMarkdownHarness(
+          controller: controller,
+          text: '```dart\nfinal answer = 42;\n```',
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byType(SelectableHighlightView), findsNothing);
+      final initialPlaceholderHeight = tester
+          .getSize(_findViewportCodeBlockSlot('placeholder'))
+          .height;
+
+      controller.jumpTo(1450);
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(SelectableHighlightView), findsOneWidget);
+      final renderedHeight = tester
+          .getSize(_findViewportCodeBlockSlot('content'))
+          .height;
+      expect(renderedHeight, closeTo(initialPlaceholderHeight, 1));
+
+      controller.jumpTo(0);
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(SelectableHighlightView), findsNothing);
+      expect(
+        tester.getSize(_findViewportCodeBlockSlot('placeholder')).height,
+        renderedHeight,
+      );
+    },
+  );
+
+  testWidgets(
+    'MarkdownWithCodeHighlight keeps a tall code block mounted until fully offscreen',
+    (tester) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      final code = List.generate(
+        120,
+        (index) => 'final value$index = $index;',
+      ).join('\n');
+
+      await tester.pumpWidget(
+        _viewportMarkdownHarness(
+          controller: controller,
+          leadingExtent: 0,
+          text: '```dart\n$code\n```',
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      final renderedHeight = tester
+          .getSize(_findViewportCodeBlockSlot('content'))
+          .height;
+      controller.jumpTo(renderedHeight - 80);
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(SelectableHighlightView), findsOneWidget);
+
+      controller.jumpTo(renderedHeight + 500);
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(SelectableHighlightView), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'MarkdownWithCodeHighlight keeps initial code placeholder extent stable',
+    (tester) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      final code = List.generate(
+        120,
+        (index) => 'final value$index = $index;',
+      ).join('\n');
+
+      await tester.pumpWidget(
+        _viewportMarkdownHarness(
+          controller: controller,
+          text: '```dart\n$code\n```',
+        ),
+      );
+      await tester.pump();
+      final placeholderHeight = tester
+          .getSize(_findViewportCodeBlockSlot('placeholder'))
+          .height;
+
+      controller.jumpTo(1450);
+      await tester.pump();
+      await tester.pump();
+      final renderedHeight = tester
+          .getSize(_findViewportCodeBlockSlot('content'))
+          .height;
+
+      expect(renderedHeight, closeTo(placeholderHeight, 1));
+    },
+  );
+
+  testWidgets(
+    'MarkdownWithCodeHighlight keeps initial Mermaid placeholder extent stable',
+    (tester) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      addTearDown(MermaidImageCache.clear);
+      const code = 'graph TD\nA-->B';
+      MermaidImageCache.put(code, Uint8List.fromList(_transparentPngBytes));
+
+      await tester.pumpWidget(
+        _viewportMarkdownHarness(
+          controller: controller,
+          text: '```mermaid\n$code\n```',
+        ),
+      );
+      await tester.pump();
+      final placeholderHeight = tester
+          .getSize(_findViewportCodeBlockSlot('placeholder'))
+          .height;
+
+      controller.jumpTo(1450);
+      await tester.pump();
+      await tester.pump();
+      final renderedHeight = tester
+          .getSize(_findViewportCodeBlockSlot('content'))
+          .height;
+
+      expect(renderedHeight, closeTo(placeholderHeight, 1));
+    },
+  );
+
+  testWidgets(
+    'MarkdownWithCodeHighlight keeps one distant Mermaid block mounted',
+    (tester) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      addTearDown(MermaidImageCache.clear);
+      addTearDown(() => debugMermaidBitmapRenderOverride = null);
+      debugMermaidBitmapRenderOverride = (code, isDark, themeVars) async {
+        return MermaidBitmapRenderResult.unsupported();
+      };
+      final longText = List.generate(
+        100,
+        (index) => 'Paragraph $index keeps the diagrams far apart.',
+      ).join('\n\n');
+
+      await tester.pumpWidget(
+        _viewportMarkdownHarness(
+          controller: controller,
+          leadingExtent: 0,
+          text:
+              '''
+```mermaid
+graph TD
+A-->B
+```
+
+$longText
+
+```mermaid
+graph TD
+B-->C
+```
+''',
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      expect(_findViewportCodeBlockSlot('content'), findsOneWidget);
+      expect(_findViewportCodeBlockSlot('placeholder'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('mermaid-preview-body')),
+        findsOneWidget,
+      );
+
+      final distantPlaceholder = _findViewportCodeBlockSlot('placeholder');
+      final targetOffset =
+          controller.offset + tester.getTopLeft(distantPlaceholder).dy - 100;
+      controller.jumpTo(targetOffset);
+      await tester.pump();
+      await tester.pump();
+
+      expect(_findViewportCodeBlockSlot('content'), findsOneWidget);
+      expect(_findViewportCodeBlockSlot('placeholder'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('mermaid-preview-body')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'MarkdownWithCodeHighlight renders code without a scroll viewport',
+    (tester) async {
+      await tester.pumpWidget(
+        _markdownHarness('```dart\nfinal answer = 42;\n```'),
+      );
+      await tester.pump();
+
+      expect(find.byType(SelectableHighlightView), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'MarkdownWithCodeHighlight keeps distant code mounted for export capture',
+    (tester) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        _viewportMarkdownHarness(
+          controller: controller,
+          exporting: true,
+          text: '```dart\nfinal answer = 42;\n```',
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byType(SelectableHighlightView), findsOneWidget);
     },
   );
 

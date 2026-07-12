@@ -487,19 +487,32 @@ class _MarkdownWithCodeHighlightState extends State<MarkdownWithCodeHighlight> {
       codeBuilder: (ctx, name, code, closed) {
         final lang = name.trim();
         final restoredCode = _unmaskHtmlTagStartsInsideFencedCode(code);
-        if (lang.toLowerCase() == 'mermaid') {
-          return _MermaidBlock(
-            code: restoredCode,
-            streaming: widget.streaming && !closed,
-          );
-        } else if (lang.toLowerCase() == 'plantuml') {
-          return PlantUMLBlock(code: restoredCode);
-        }
-        return _CollapsibleCodeBlock(
-          language: lang,
+        final normalizedLanguage = lang.toLowerCase();
+        return _ViewportAwareCodeBlock(
+          language: normalizedLanguage,
           code: restoredCode,
-          streaming: widget.streaming,
-          closed: closed,
+          estimatedExtent: _estimateCodeBlockExtent(
+            ctx,
+            language: normalizedLanguage,
+            code: restoredCode,
+          ),
+          builder: (_) {
+            if (normalizedLanguage == 'mermaid') {
+              return _MermaidBlock(
+                code: restoredCode,
+                streaming: widget.streaming && !closed,
+              );
+            }
+            if (normalizedLanguage == 'plantuml') {
+              return PlantUMLBlock(code: restoredCode);
+            }
+            return _CollapsibleCodeBlock(
+              language: lang,
+              code: restoredCode,
+              streaming: widget.streaming,
+              closed: closed,
+            );
+          },
         );
       },
     );
@@ -544,6 +557,196 @@ class _MarkdownWithCodeHighlightState extends State<MarkdownWithCodeHighlight> {
     }
     return Uri.parse(u);
   }
+}
+
+class _ViewportAwareCodeBlock extends StatefulWidget {
+  const _ViewportAwareCodeBlock({
+    required this.language,
+    required this.code,
+    required this.estimatedExtent,
+    required this.builder,
+  });
+
+  final String language;
+  final String code;
+  final double estimatedExtent;
+  final WidgetBuilder builder;
+
+  @override
+  State<_ViewportAwareCodeBlock> createState() =>
+      _ViewportAwareCodeBlockState();
+}
+
+class _ViewportAwareCodeBlockState extends State<_ViewportAwareCodeBlock> {
+  static const double _cacheExtent = 400;
+  static int _nextSlotId = 0;
+
+  late final int _slotId = _nextSlotId++;
+  ScrollPosition? _position;
+  double? _measuredExtent;
+  bool _active = false;
+  bool _forceActive = false;
+  bool _visibilityCheckScheduled = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _forceActive = ExportCaptureScope.of(context);
+    final nextPosition = Scrollable.maybeOf(
+      context,
+      axis: Axis.vertical,
+    )?.position;
+    if (!identical(nextPosition, _position)) {
+      _position?.removeListener(_scheduleVisibilityCheck);
+      _position = nextPosition;
+      _position?.addListener(_scheduleVisibilityCheck);
+    }
+
+    if (_forceActive || _position == null) {
+      _active = true;
+    } else {
+      _scheduleVisibilityCheck();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _ViewportAwareCodeBlock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.language != widget.language ||
+        oldWidget.code != widget.code ||
+        oldWidget.estimatedExtent != widget.estimatedExtent) {
+      _measuredExtent = null;
+    }
+    _scheduleVisibilityCheck();
+  }
+
+  @override
+  void dispose() {
+    _position?.removeListener(_scheduleVisibilityCheck);
+    super.dispose();
+  }
+
+  void _scheduleVisibilityCheck() {
+    if (_visibilityCheckScheduled) return;
+    _visibilityCheckScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _visibilityCheckScheduled = false;
+      if (!mounted) return;
+      _updateVisibility();
+    });
+  }
+
+  void _updateVisibility() {
+    final position = _position;
+    if (_forceActive || position == null || !position.hasPixels) {
+      _setActive(true);
+      return;
+    }
+
+    final renderObject = context.findRenderObject();
+    final viewport = RenderAbstractViewport.maybeOf(renderObject);
+    if (renderObject is! RenderBox ||
+        !renderObject.attached ||
+        viewport == null ||
+        !position.hasViewportDimension) {
+      _setActive(true);
+      return;
+    }
+
+    if (_active && renderObject.hasSize && renderObject.size.height > 0) {
+      _measuredExtent = renderObject.size.height;
+    }
+
+    if (viewport is! RenderBox) {
+      _setActive(true);
+      return;
+    }
+
+    try {
+      final blockBounds = MatrixUtils.transformRect(
+        renderObject.getTransformTo(viewport),
+        Offset.zero & renderObject.size,
+      );
+      final viewportBounds = viewport.paintBounds;
+      _setActive(
+        blockBounds.bottom >= viewportBounds.top - _cacheExtent &&
+            blockBounds.top <= viewportBounds.bottom + _cacheExtent,
+      );
+    } catch (_) {
+      _setActive(true);
+    }
+  }
+
+  void _setActive(bool value) {
+    if (_active == value) return;
+    setState(() => _active = value);
+    if (value) _scheduleVisibilityCheck();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_active) {
+      return SizedBox(
+        key: ValueKey('viewport-code-block-placeholder-$_slotId'),
+        width: double.infinity,
+        height: _measuredExtent ?? widget.estimatedExtent,
+      );
+    }
+
+    _scheduleVisibilityCheck();
+    return NotificationListener<SizeChangedLayoutNotification>(
+      onNotification: (_) {
+        _scheduleVisibilityCheck();
+        return false;
+      },
+      child: SizeChangedLayoutNotifier(
+        child: KeyedSubtree(
+          key: ValueKey('viewport-code-block-content-$_slotId'),
+          child: widget.builder(context),
+        ),
+      ),
+    );
+  }
+}
+
+double _estimateCodeBlockExtent(
+  BuildContext context, {
+  required String language,
+  required String code,
+}) {
+  if (language == 'mermaid' || language == 'plantuml') return 454;
+
+  var visibleLines = _codeLineCount(code);
+  final settings = context.read<SettingsProvider>();
+  if (settings.autoCollapseCodeBlock) {
+    visibleLines = math.min(
+      visibleLines,
+      settings.autoCollapseCodeBlockLines.clamp(1, 999999),
+    );
+  }
+  return 60 + visibleLines * 20;
+}
+
+int _codeLineCount(String code) {
+  var end = code.length;
+  while (end > 0) {
+    final char = code.codeUnitAt(end - 1);
+    if (char != 0x0A && char != 0x0D) break;
+    end--;
+  }
+  if (end == 0) return 1;
+
+  var lines = 1;
+  for (var i = 0; i < end; i++) {
+    final char = code.codeUnitAt(i);
+    if (char == 0x0A) {
+      lines++;
+    } else if (char == 0x0D) {
+      lines++;
+      if (i + 1 < end && code.codeUnitAt(i + 1) == 0x0A) i++;
+    }
+  }
+  return lines;
 }
 
 String _displayLanguage(BuildContext context, String? raw) {
@@ -2496,6 +2699,11 @@ String _mermaidCacheKey(
   return '${isDark ? 'dark' : 'light'}|$themeSig|$code';
 }
 
+String _mermaidDebugLabel(String code) {
+  final hash = code.hashCode.toUnsigned(32).toRadixString(16);
+  return 'codeHash=$hash chars=${code.length}';
+}
+
 enum MermaidBitmapRenderStatus { success, failed, unsupported }
 
 class MermaidBitmapRenderResult {
@@ -2928,10 +3136,7 @@ class _MarkdownTableBlock extends StatelessWidget {
         ? BorderRadius.zero
         : BorderRadius.circular(10);
     final tableContent = Container(
-      decoration: BoxDecoration(
-        color: bodyBg,
-        borderRadius: radius,
-      ),
+      decoration: BoxDecoration(color: bodyBg, borderRadius: radius),
       foregroundDecoration: (compact || showToolbar)
           ? null
           : BoxDecoration(
@@ -3254,7 +3459,11 @@ class _MarkdownTableCell extends StatelessWidget {
       child: Align(
         alignment: _alignmentFor(data.alignment),
         child: selectable
-            ? SelectableText.rich(textSpan, textAlign: data.alignment, contextMenuBuilder: desktopSelectionContextMenuBuilder)
+            ? SelectableText.rich(
+                textSpan,
+                textAlign: data.alignment,
+                contextMenuBuilder: desktopSelectionContextMenuBuilder,
+              )
             : RichText(
                 text: textSpan,
                 textAlign: data.alignment,
@@ -3940,11 +4149,16 @@ class _MermaidBlockState extends State<_MermaidBlock> {
     required Map<String, String> themeVars,
   }) async {
     final code = widget.code;
+    final debugLabel = _mermaidDebugLabel(code);
     final cacheKey = _mermaidCacheKey(code, isDark, themeVars);
     if (MermaidImageCache.get(cacheKey) != null) return;
     final renderOverride = debugMermaidBitmapRenderOverride;
     final overlay = renderOverride == null ? Overlay.maybeOf(context) : null;
     if (renderOverride == null && overlay == null) {
+      debugPrint(
+        '[Mermaid][$debugLabel] bitmap generation unsupported: '
+        'overlay_unavailable',
+      );
       _markBitmapRenderingUnsupported(cacheKey);
       return;
     }
@@ -3972,9 +4186,15 @@ class _MermaidBlockState extends State<_MermaidBlock> {
         _failedBitmapRenderKeys.remove(cacheKey);
       }
     } catch (e, st) {
-      debugPrint('Mermaid bitmap render failed: $e\n$st');
+      debugPrint('[Mermaid][$debugLabel] bitmap generation exception: $e\n$st');
     } finally {
       if (mounted && _renderKey == cacheKey) {
+        if (result.status != MermaidBitmapRenderStatus.success) {
+          debugPrint(
+            '[Mermaid][$debugLabel] bitmap generation ended with '
+            'status=${result.status.name} streaming=${widget.streaming}',
+          );
+        }
         _removeRenderOverlay();
         setState(() {
           if (result.status == MermaidBitmapRenderStatus.success &&
@@ -4022,7 +4242,7 @@ class _MermaidBlockState extends State<_MermaidBlock> {
     );
     overlay.insert(_renderOverlayEntry!);
 
-    return _captureMermaidBitmap(handle);
+    return _captureMermaidBitmap(handle, code);
   }
 
   void _markBitmapRenderingUnsupported(String cacheKey) {
@@ -4063,28 +4283,60 @@ class _MermaidBlockState extends State<_MermaidBlock> {
 
   Future<MermaidBitmapRenderResult> _captureMermaidBitmap(
     MermaidViewHandle handle,
+    String code,
   ) async {
+    final debugLabel = _mermaidDebugLabel(code);
     final exportBytes = handle.exportPngBytes;
-    if (exportBytes == null) return MermaidBitmapRenderResult.unsupported();
+    if (exportBytes == null) {
+      debugPrint(
+        '[Mermaid][$debugLabel] bitmap capture unsupported: '
+        'exportPngBytes_unavailable',
+      );
+      return MermaidBitmapRenderResult.unsupported();
+    }
     await WidgetsBinding.instance.endOfFrame;
     await Future<void>.delayed(const Duration(milliseconds: 120));
+    if (!mounted) return MermaidBitmapRenderResult.failed();
     for (var i = 0; i < 4; i++) {
+      if (!mounted) return MermaidBitmapRenderResult.failed();
+      var timedOut = false;
       try {
         final bytes = await exportBytes().timeout(
-          const Duration(milliseconds: 900),
-          onTimeout: () => null,
+          const Duration(seconds: 12),
+          onTimeout: () {
+            timedOut = true;
+            return null;
+          },
         );
         if (bytes != null && bytes.isNotEmpty) {
           return MermaidBitmapRenderResult.success(bytes);
         }
-      } catch (e) {
+        debugPrint(
+          '[Mermaid][$debugLabel] bitmap capture attempt ${i + 1}/4 '
+          'returned no bytes${timedOut ? ' (timeout)' : ''}',
+        );
+      } catch (e, stackTrace) {
         if (e is UnsupportedError) {
+          debugPrint('[Mermaid][$debugLabel] bitmap capture unsupported: $e');
           return MermaidBitmapRenderResult.unsupported();
         }
+        if (e is FormatException) {
+          debugPrint(
+            '[Mermaid][$debugLabel] bitmap capture stopped after Mermaid '
+            'parse failure: ${e.message}',
+          );
+          return MermaidBitmapRenderResult.failed();
+        }
+        debugPrint(
+          '[Mermaid][$debugLabel] bitmap capture attempt ${i + 1}/4 '
+          'exception: $e\n$stackTrace',
+        );
         // Mermaid/WebView can report readiness before pixel capture is available.
       }
+      if (!mounted) return MermaidBitmapRenderResult.failed();
       await Future<void>.delayed(const Duration(milliseconds: 120));
     }
+    debugPrint('[Mermaid][$debugLabel] bitmap capture failed after 4 attempts');
     return MermaidBitmapRenderResult.failed();
   }
 
@@ -4481,6 +4733,9 @@ class FencedCodeBlockMd extends BlockMd {
       m.group(4) ?? m.group(5) ?? '',
     );
     final closed = m.group(4) != null;
+    final builder = config.codeBuilder;
+    if (builder != null) return builder(context, lang, code, closed);
+
     final langLower = lang.toLowerCase();
     final isStreamingFence = streaming && !closed;
     if (langLower == 'mermaid') {
